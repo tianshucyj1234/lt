@@ -1,4 +1,5 @@
 import '../db/zy_db.dart';
+import '../undo/undo_service.dart';
 
 /// 记忆写入（派生层）：每条记忆保留来源事件引用
 class MemoryService {
@@ -83,12 +84,37 @@ class MemoryOrganizeService {
   static Future<void> restoreMemory(String id) async {
     final raw = ZyDb.instance.raw;
     if (raw == null) return;
+    Map<String, Object?>? trashRow;
+    try {
+      final rs = raw.select(
+          "SELECT id, repo_id, kind, ref, deleted_ts, expires_ts FROM trash WHERE kind='memory' AND ref=? AND repo_id=?",
+          [id, ZyDb.instance.repoId]);
+      if (rs.isNotEmpty) trashRow = Map<String, Object?>.from(rs.first);
+    } catch (_) {}
     raw.execute(
         "UPDATE memory_items SET status='active', updated_ts=? WHERE id=? AND repo_id=?",
         [DateTime.now().millisecondsSinceEpoch, id, ZyDb.instance.repoId]);
     raw.execute(
         "DELETE FROM trash WHERE kind='memory' AND ref=? AND repo_id=?",
         [id, ZyDb.instance.repoId]);
+    final ops = <Map<String, dynamic>>[
+      {
+        'sql':
+            "UPDATE memory_items SET status='trashed', updated_ts=? WHERE id=? AND repo_id=?",
+        'args': [DateTime.now().millisecondsSinceEpoch, id, ZyDb.instance.repoId]
+      }
+    ];
+    if (trashRow != null) {
+      ops.add({
+        'sql':
+            'INSERT OR REPLACE INTO trash(id, repo_id, kind, ref, deleted_ts, expires_ts) VALUES(?,?,?,?,?,?)',
+        'args': [
+          trashRow['id'], trashRow['repo_id'], trashRow['kind'],
+          trashRow['ref'], trashRow['deleted_ts'], trashRow['expires_ts']
+        ]
+      });
+    }
+    await UndoService.instance.push('恢复记忆到回收站前状态', ops);
   }
 
   static Future<void> deleteMemoryForever(String id) async {
@@ -135,36 +161,121 @@ class MemoryOrganizeService {
   static Future<void> addTag(String name) async {
     final raw = ZyDb.instance.raw;
     if (raw == null || name.trim().isEmpty) return;
+    final id = ZyDb.instance.newId('tag');
     raw.execute(
         'INSERT INTO tags(id, repo_id, name, color, ts) VALUES(?,?,?,?,?)',
-        [ZyDb.instance.newId('tag'), ZyDb.instance.repoId, name.trim(), '',
+        [id, ZyDb.instance.repoId, name.trim(), '',
          DateTime.now().millisecondsSinceEpoch]);
+    await UndoService.instance.push('新建标签：${name.trim()}', [
+      {
+        'sql': 'DELETE FROM tags WHERE id=? AND repo_id=?',
+        'args': [id, ZyDb.instance.repoId]
+      }
+    ]);
   }
 
   static Future<void> addProject(String name) async {
     final raw = ZyDb.instance.raw;
     if (raw == null || name.trim().isEmpty) return;
+    final id = ZyDb.instance.newId('proj');
     raw.execute(
         'INSERT INTO projects(id, repo_id, name, description, status, ts) VALUES(?,?,?,?,?,?)',
-        [ZyDb.instance.newId('proj'), ZyDb.instance.repoId, name.trim(), '',
+        [id, ZyDb.instance.repoId, name.trim(), '',
          'active', DateTime.now().millisecondsSinceEpoch]);
+    await UndoService.instance.push('新建项目：${name.trim()}', [
+      {
+        'sql': 'DELETE FROM projects WHERE id=? AND repo_id=?',
+        'args': [id, ZyDb.instance.repoId]
+      }
+    ]);
   }
 
   static Future<void> deleteTag(String id) async {
     final raw = ZyDb.instance.raw;
     if (raw == null) return;
+    Map<String, Object?>? row;
+    var rels = <Map<String, Object?>>[];
+    try {
+      final rs = raw.select(
+          'SELECT id, repo_id, name, color, ts FROM tags WHERE id=? AND repo_id=?',
+          [id, ZyDb.instance.repoId]);
+      if (rs.isNotEmpty) row = Map<String, Object?>.from(rs.first);
+      rels = raw
+          .select(
+              "SELECT id, repo_id, from_type, from_id, to_type, to_id, rel, weight, ts FROM relations WHERE to_type='tag' AND to_id=?",
+              [id])
+          .map((r) => Map<String, Object?>.from(r))
+          .toList();
+    } catch (_) {}
     raw.execute('DELETE FROM tags WHERE id=? AND repo_id=?',
         [id, ZyDb.instance.repoId]);
     raw.execute("DELETE FROM relations WHERE to_type='tag' AND to_id=?", [id]);
+    final ops = <Map<String, dynamic>>[];
+    if (row != null) {
+      ops.add({
+        'sql':
+            'INSERT OR REPLACE INTO tags(id, repo_id, name, color, ts) VALUES(?,?,?,?,?)',
+        'args': [
+          row['id'], row['repo_id'], row['name'], row['color'], row['ts']
+        ]
+      });
+    }
+    for (final r in rels) {
+      ops.add({
+        'sql':
+            'INSERT OR REPLACE INTO relations(id, repo_id, from_type, from_id, to_type, to_id, rel, weight, ts) VALUES(?,?,?,?,?,?,?,?,?)',
+        'args': [
+          r['id'], r['repo_id'], r['from_type'], r['from_id'], r['to_type'],
+          r['to_id'], r['rel'], r['weight'], r['ts']
+        ]
+      });
+    }
+    await UndoService.instance.push('删除标签：${row?['name'] ?? ''}', ops);
   }
 
   static Future<void> deleteProject(String id) async {
     final raw = ZyDb.instance.raw;
     if (raw == null) return;
+    Map<String, Object?>? row;
+    var rels = <Map<String, Object?>>[];
+    try {
+      final rs = raw.select(
+          'SELECT id, repo_id, name, description, status, ts FROM projects WHERE id=? AND repo_id=?',
+          [id, ZyDb.instance.repoId]);
+      if (rs.isNotEmpty) row = Map<String, Object?>.from(rs.first);
+      rels = raw
+          .select(
+              "SELECT id, repo_id, from_type, from_id, to_type, to_id, rel, weight, ts FROM relations WHERE to_type='project' AND to_id=?",
+              [id])
+          .map((r) => Map<String, Object?>.from(r))
+          .toList();
+    } catch (_) {}
     raw.execute('DELETE FROM projects WHERE id=? AND repo_id=?',
         [id, ZyDb.instance.repoId]);
     raw.execute(
         "DELETE FROM relations WHERE to_type='project' AND to_id=?", [id]);
+    final ops = <Map<String, dynamic>>[];
+    if (row != null) {
+      ops.add({
+        'sql':
+            'INSERT OR REPLACE INTO projects(id, repo_id, name, description, status, ts) VALUES(?,?,?,?,?,?)',
+        'args': [
+          row['id'], row['repo_id'], row['name'], row['description'],
+          row['status'], row['ts']
+        ]
+      });
+    }
+    for (final r in rels) {
+      ops.add({
+        'sql':
+            'INSERT OR REPLACE INTO relations(id, repo_id, from_type, from_id, to_type, to_id, rel, weight, ts) VALUES(?,?,?,?,?,?,?,?,?)',
+        'args': [
+          r['id'], r['repo_id'], r['from_type'], r['from_id'], r['to_type'],
+          r['to_id'], r['rel'], r['weight'], r['ts']
+        ]
+      });
+    }
+    await UndoService.instance.push('删除项目：${row?['name'] ?? ''}', ops);
   }
 
   static List<String> memoryOrgIds(String memoryId, String toType) {
