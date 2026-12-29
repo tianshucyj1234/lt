@@ -42,6 +42,15 @@ class CanvasService {
     }
   }
 
+  /// AI 工作台的专用任务画布（对话与画布双轨同步）
+  static String ensureAiBoard() {
+    final list = boards();
+    for (final b in list) {
+      if ('${b['name'] ?? ''}' == 'AI 任务流') return '${b['id']}';
+    }
+    return createBoard('AI 任务流');
+  }
+
   static String createBoard(String name) {
     final raw = _db.raw!;
     final id = _db.newId('board');
