@@ -1,10 +1,11 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/settings/app_settings.dart';
 import '../../core/theme/zc.dart';
+import '../../core/ui/app_refresh.dart';
+import '../../core/ui/zy_blur.dart';
 import '../../core/ui/galaxy_background.dart';
 
 /// 应用外壳：全屏星河背景 + 悬浮玻璃底部导航 + 分支淡入/轻移
@@ -25,7 +26,14 @@ class ShellPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.dark,
+      value: const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.dark,
+        statusBarBrightness: Brightness.light,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarDividerColor: Colors.transparent,
+        systemNavigationBarIconBrightness: Brightness.dark,
+      ),
       child: Scaffold(
       backgroundColor: Colors.transparent,
       extendBody: true,
@@ -59,8 +67,8 @@ class _GlassNavBar extends StatelessWidget {
       minimum: const EdgeInsets.fromLTRB(12, 0, 12, 10),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(28),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        child: ZyBlur(
+          sigma: 18,
           child: Container(
             height: 64,
             decoration: BoxDecoration(
@@ -92,8 +100,11 @@ class _GlassNavBar extends StatelessWidget {
                           ShellPage.destinations[i]['selected'] as IconData,
                       label: '${ShellPage.destinations[i]['label']}',
                       selected: i == index,
-                      onTap: () => navigationShell.goBranch(i,
-                          initialLocation: i == index),
+                      onTap: () {
+                        if (i == 0) notifyAppDataChanged();
+                        navigationShell.goBranch(i,
+                            initialLocation: i == index);
+                      },
                     ),
                   ),
               ],
@@ -188,7 +199,10 @@ class _BranchFadeState extends State<_BranchFade>
 
   @override
   Widget build(BuildContext context) {
-    if (MediaQuery.of(context).disableAnimations) return widget.child;
+    if (MediaQuery.of(context).disableAnimations ||
+        AppSettings.instance.minimalTheme) {
+      return widget.child;
+    }
     return AnimatedBuilder(
       animation: _c,
       child: widget.child,
