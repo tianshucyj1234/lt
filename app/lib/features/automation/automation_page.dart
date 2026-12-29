@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../core/db/zy_db.dart';
 import '../../core/theme/zc.dart';
 import '../../widgets/zc_widgets.dart';
+import '../runs/run_history_page.dart';
+import 'workflow_canvas_page.dart';
 
 class AutomationPage extends StatefulWidget {
   const AutomationPage({super.key});
@@ -38,7 +40,17 @@ class _AutomationPageState extends State<AutomationPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.transparent,
-      appBar: AppBar(title: const Text('自动化')),
+      appBar: AppBar(
+        title: const Text('自动化'),
+        actions: [
+          IconButton(
+            tooltip: '运行历史',
+            onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const RunHistoryPage())),
+            icon: const Icon(Icons.history, size: 20, color: Zc.text2),
+          ),
+        ],
+      ),
       body: RefreshIndicator(
         onRefresh: () async { _load(); },
         child: ListView(
@@ -79,13 +91,40 @@ class _AutomationPageState extends State<AutomationPage> {
                     child: Row(
                       children: [
                         Expanded(
-                          child: Text('${w['name']}',
-                              style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600)),
+                          child: InkWell(
+                            onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                    builder: (_) => WorkflowCanvasPage(
+                                        workflowId: '${w['id']}',
+                                        name: '${w['name']}'))),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  vertical: 8),
+                              child: Text('${w['name']}',
+                                  style: const TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600)),
+                            ),
+                          ),
                         ),
-                        ZcPill('${w['enabled'] == 1 ? '已启用' : '已停用'}',
-                            color: w['enabled'] == 1 ? Zc.ok : Zc.text3),
+                        IconButton(
+                          tooltip: '该规则的运行历史',
+                          onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                  builder: (_) => RunHistoryPage(
+                                      workflowId: '${w['id']}',
+                                      workflowName: '${w['name']}'))),
+                          icon: const Icon(Icons.history,
+                              size: 18, color: Zc.text3),
+                        ),
+                        Switch(
+                          value: w['enabled'] == 1,
+                          onChanged: (v) {
+                            ZyDb.instance
+                                .setWorkflowEnabled('${w['id']}', v);
+                            _load();
+                          },
+                        ),
                       ],
                     ),
                   )),
