@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/ai/ai_draft.dart';
+import '../../core/canvas/canvas_service.dart';
 import '../../core/db/zy_db.dart';
 import '../../core/memory/memory_service.dart';
 import '../../core/memory/memory_vector_service.dart';
@@ -11,6 +13,7 @@ import '../../core/provider/provider_service.dart';
 import '../../core/theme/zc.dart';
 import '../../core/ui/ai_core.dart';
 import '../../core/undo/undo_service.dart';
+import '../canvas/canvas_page.dart';
 import '../chat/chat_page.dart';
 import '../event/event_detail_page.dart';
 import '../settings/model_settings_page.dart';
@@ -61,13 +64,63 @@ class _AiWorkbenchPanelState extends State<AiWorkbenchPanel> {
   void initState() {
     super.initState();
     _load();
+    AiDraft.pending.addListener(_consumeDraft);
+    _consumeDraft();
   }
 
   @override
   void dispose() {
+    AiDraft.pending.removeListener(_consumeDraft);
     _c.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+
+  void _consumeDraft() {
+    final v = AiDraft.take();
+    if (v == null || v.trim().isEmpty) return;
+    _c.text = v;
+    _c.selection = TextSelection.collapsed(offset: v.length);
+    if (mounted) setState(() {});
+  }
+
+  void _openAiCanvas() {
+    final id = CanvasService.ensureAiBoard();
+    Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => CanvasPage(boardId: id, boardName: 'AI 任务流')));
+  }
+
+  Future<void> _syncTurnToCanvas(String q, String answer,
+      List<Map<String, Object?>> sources) async {
+    if (answer.trim().isEmpty) return;
+    try {
+      final boardId = CanvasService.ensureAiBoard();
+      final sp = await SharedPreferences.getInstance();
+      final last = sp.getString('zy_ai_canvas_last_node');
+      final refs = sources.map((m) => <String, dynamic>{
+            'memory_id': '${m['id'] ?? ''}',
+            'title': '${m['title'] ?? ''}',
+            'event_id': '${m['source_event_id'] ?? ''}',
+          }).toList();
+      final qn = CanvasService.addNode(
+        boardId: boardId,
+        type: '观点',
+        title: '提问',
+        body: q,
+      );
+      final an = CanvasService.addNode(
+        boardId: boardId,
+        type: '结论',
+        title: 'AI 回答',
+        body: answer,
+        refs: refs,
+      );
+      CanvasService.addEdge(boardId, qn, an, rel: '回答');
+      if (last != null && last.isNotEmpty) {
+        CanvasService.addEdge(boardId, last, qn, rel: '延续');
+      }
+      await sp.setString('zy_ai_canvas_last_node', an);
+    } catch (_) {}
   }
 
   Future<void> _load() async {
@@ -221,6 +274,9 @@ class _AiWorkbenchPanelState extends State<AiWorkbenchPanel> {
       });
       _scrollToBottom();
       _persist();
+      if (!q.trim().toLowerCase().startsWith('/help')) {
+        await _syncTurnToCanvas(q, out.$1, out.$2);
+      }
       return;
     }
 
@@ -243,6 +299,7 @@ class _AiWorkbenchPanelState extends State<AiWorkbenchPanel> {
       });
       _scrollToBottom();
       _persist();
+      await _syncTurnToCanvas(q, answer, memories);
       return;
     }
 
@@ -292,6 +349,7 @@ class _AiWorkbenchPanelState extends State<AiWorkbenchPanel> {
       _msgs[idx].text =
           buf.isEmpty ? '已停止生成。' : '${buf.toString()}\n\n（已停止生成）';
     }
+    final finalAnswer = _msgs[idx].text;
     setState(() {
       _busy = false;
       _cancel = false;
@@ -299,6 +357,7 @@ class _AiWorkbenchPanelState extends State<AiWorkbenchPanel> {
     });
     _scrollToBottom();
     _persist();
+    await _syncTurnToCanvas(q, finalAnswer, memories);
   }
 
   _WbMsg? get _lastAssistant {
@@ -548,6 +607,8 @@ class _AiWorkbenchPanelState extends State<AiWorkbenchPanel> {
                 } else if (v == 'full') {
                   Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const ChatPage()));
+                } else if (v == 'canvas') {
+                  _openAiCanvas();
                 }
               },
               itemBuilder: (_) => [
@@ -559,6 +620,10 @@ class _AiWorkbenchPanelState extends State<AiWorkbenchPanel> {
                 const PopupMenuItem(
                   value: 'full',
                   child: Text('打开完整对话', style: TextStyle(fontSize: 12)),
+                ),
+                const PopupMenuItem(
+                  value: 'canvas',
+                  child: Text('打开 AI 任务画布', style: TextStyle(fontSize: 12)),
                 ),
               ],
               icon: const Icon(Icons.more_horiz, size: 19, color: Zc.text2),
@@ -627,9 +692,21 @@ class _AiWorkbenchPanelState extends State<AiWorkbenchPanel> {
                 .toList(),
           ),
           Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text('本地工具：/待办  /记忆  /search  /help',
-                style: TextStyle(fontSize: 10, color: Zc.text3)),
+            padding: const EdgeInsets.only(top: 4),
+            child: Row(children: [
+              const Expanded(
+                child: Text('本地工具：/待办 /记忆 /search /help · 对话自动同步到任务画布',
+                    style: TextStyle(fontSize: 10, color: Zc.text3)),
+              ),
+              TextButton(
+                onPressed: _openAiCanvas,
+                style: TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 6)),
+                child: const Text('任务画布',
+                    style: TextStyle(fontSize: 10.5, color: Zc.accent)),
+              ),
+            ]),
           ),
           const SizedBox(height: 8),
           Row(children: [
