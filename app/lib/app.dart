@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'core/capture/clipboard_watcher.dart';
 import 'core/router/app_router.dart';
 import 'core/repo/repo_service.dart';
 import 'core/settings/app_settings.dart';
@@ -28,12 +29,43 @@ class ZhiyiApp extends StatelessWidget {
             if (!dbReady) {
               return _StartupError(message: dbError ?? '本地存储暂时打不开');
             }
-            return child ?? const SizedBox.shrink();
+            return _ClipboardHost(child: child ?? const SizedBox.shrink());
           },
         );
       },
     );
   }
+}
+
+class _ClipboardHost extends StatefulWidget {
+  final Widget child;
+  const _ClipboardHost({required this.child});
+
+  @override
+  State<_ClipboardHost> createState() => _ClipboardHostState();
+}
+
+class _ClipboardHostState extends State<_ClipboardHost> {
+  @override
+  void initState() {
+    super.initState();
+    AppSettings.instance.addListener(_sync);
+    _sync();
+  }
+
+  void _sync() {
+    ClipboardWatcher.instance.sync(AppSettings.instance.clipboardWatch);
+  }
+
+  @override
+  void dispose() {
+    AppSettings.instance.removeListener(_sync);
+    ClipboardWatcher.instance.sync(false);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 class _StartupError extends StatelessWidget {
