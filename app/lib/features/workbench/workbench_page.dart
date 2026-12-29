@@ -97,6 +97,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
 
   @override
   Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).width < 420;
     final processedRatio = (_proc + _need) == 0 ? 0.0 : _proc / (_proc + _need);
     final main = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -116,7 +117,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
             ],
           ),
           const Spacer(),
-          if (AppSettings.instance.localOnly)
+          if (AppSettings.instance.localOnly && !compact)
             const HoloBadge('仅本地模式', color: Zc.ok),
           IconButton(
             tooltip: '搜索 / 命令',
@@ -315,7 +316,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
         bottom: false,
         child: LayoutBuilder(
           builder: (context, c) {
-            final wide = c.maxWidth >= 840;
+            final wide = c.maxWidth >= 700;
             return Stack(
               children: [
                 Positioned.fill(
@@ -348,21 +349,19 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
 
   Widget _metric(String label, int value, Color color, IconData icon) {
     return HoloPanel(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      child: Row(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Icon(icon, size: 18, color: color),
-          const SizedBox(width: 8),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('$value',
-                  style: const TextStyle(
-                      fontSize: 20, fontWeight: FontWeight.w700)),
-              Text(label,
-                  style: const TextStyle(fontSize: 10.5, color: Zc.text3)),
-            ],
-          ),
+          const SizedBox(height: 6),
+          Text('$value',
+              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
+          Text(label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 10.5, color: Zc.text3)),
         ],
       ),
     );
