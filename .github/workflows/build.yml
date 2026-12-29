@@ -2,6 +2,11 @@ name: Build APK
 
 on:
   workflow_dispatch:
+    inputs:
+      package:
+        description: '是否打包 APK（默认否，仅编译校验）'
+        required: false
+        default: 'false'
 
 jobs:
   build:
@@ -55,18 +60,31 @@ jobs:
           fi
           echo "patched $F"
 
-      - name: 依赖与构建
+      - name: 依赖
+        working-directory: app
+        run: flutter pub get
+
+      - name: 编译校验（不打包）
         working-directory: app
         run: |
-          flutter pub get
+          flutter analyze --no-fatal-infos --no-fatal-warnings
+          flutter build apk --release --config-only
+          (cd android && ./gradlew :app:compileReleaseKotlin --console=plain)
+
+      - name: 打包 APK（可选）
+        if: github.event.inputs.package == 'true'
+        working-directory: app
+        run: |
           flutter build apk --release \
             --build-name 0.1.${{ github.run_number }} \
             --build-number ${{ github.run_number }}
 
       - name: 重命名产物
+        if: github.event.inputs.package == 'true'
         run: cp app/build/app/outputs/flutter-apk/app-release.apk zhiyi-v0.1.${{ github.run_number }}.apk
 
       - uses: actions/upload-artifact@v4
+        if: github.event.inputs.package == 'true'
         with:
           name: zhiyi-apk-${{ github.run_number }}
           path: zhiyi-v0.1.${{ github.run_number }}.apk
