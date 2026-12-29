@@ -42,6 +42,7 @@ class _CommandPalettePageState extends State<CommandPalettePage> {
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (ctx) => ZySheetClose(child: Padding(
         padding: const EdgeInsets.all(20),
+        child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -65,6 +66,7 @@ class _CommandPalettePageState extends State<CommandPalettePage> {
                 child: const Text('看原文'),
               ),
           ],
+        ),
         ),
       )),
     );
