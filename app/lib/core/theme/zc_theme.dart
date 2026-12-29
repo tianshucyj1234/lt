@@ -53,5 +53,41 @@ ThemeData buildZcTheme({bool minimal = false}) {
     ),
     dividerTheme: const DividerThemeData(
         color: Zc.line, thickness: 1, space: 1),
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: _ZyPageTransitionsBuilder(),
+        TargetPlatform.iOS: _ZyPageTransitionsBuilder(),
+        TargetPlatform.linux: _ZyPageTransitionsBuilder(),
+        TargetPlatform.macOS: _ZyPageTransitionsBuilder(),
+        TargetPlatform.windows: _ZyPageTransitionsBuilder(),
+        TargetPlatform.fuchsia: _ZyPageTransitionsBuilder(),
+      },
+    ),
   );
+}
+
+/// 电影感页面转场：淡入 + 轻微上移，曲线先快后慢，避免生硬闪切
+class _ZyPageTransitionsBuilder extends PageTransitionsBuilder {
+  const _ZyPageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(PageRoute<T> route, BuildContext context,
+      Animation<double> animation, Animation<double> secondaryAnimation,
+      Widget child) {
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    return FadeTransition(
+      opacity: curved,
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0.02, 0.025),
+          end: Offset.zero,
+        ).animate(curved),
+        child: child,
+      ),
+    );
+  }
 }
