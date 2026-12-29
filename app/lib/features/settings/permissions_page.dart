@@ -49,6 +49,7 @@ class _PermissionsPageState extends State<PermissionsPage>
   Widget build(BuildContext context) {
     final notifOn = _status['notificationListener'] == true;
     final overlayOn = _status['overlay'] == true;
+    final sysNotif = _status['notifications'] == true;
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -69,6 +70,41 @@ class _PermissionsPageState extends State<PermissionsPage>
                 const Text('所有入口都先讲清用途，可随时关闭；拒绝后不影响其他功能。',
                     style: TextStyle(fontSize: 12, color: Zc.text2)),
                 const SizedBox(height: 16),
+                ZcCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [
+                        const Expanded(
+                          child: Text('系统通知权限',
+                              style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600)),
+                        ),
+                        ZcPill(sysNotif ? '已授权' : '未授权',
+                            color: sysNotif ? Zc.ok : Zc.text3),
+                      ]),
+                      const SizedBox(height: 6),
+                      const Text('Android 13+ 需要系统通知权限；没授权时 App 无法在状态栏提醒你。',
+                          style: TextStyle(
+                              fontSize: 12, height: 1.6, color: Zc.text2)),
+                      const SizedBox(height: 10),
+                      if (sysNotif)
+                        const Text('已授权', style: TextStyle(fontSize: 11, color: Zc.ok))
+                      else
+                        OutlinedButton(
+                          onPressed: () async {
+                            await PlatformBridge
+                                .requestNotificationPermission();
+                            _refresh();
+                          },
+                          child: const Text('申请通知权限',
+                              style: TextStyle(fontSize: 12.5)),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
                 ZcCard(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
