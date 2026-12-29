@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/db/zy_db.dart';
 import '../../core/memory/memory_vector_service.dart';
@@ -7,6 +8,7 @@ import '../../core/event/zy_event.dart';
 import '../../core/provider/provider_service.dart';
 import '../../core/theme/zc.dart';
 import '../../widgets/zc_widgets.dart';
+import '../settings/model_settings_page.dart';
 import '../event/event_detail_page.dart';
 
 class _Msg {
@@ -30,15 +32,47 @@ class _ChatPageState extends State<ChatPage> {
   final _c = TextEditingController();
   final _msgs = <_Msg>[];
   bool _busy = false;
+  List<ProviderInfo> _providers = const [];
+  String? _providerId;
 
   @override
   void initState() {
     super.initState();
+    _init();
+  }
+
+  Future<void> _init() async {
+    await _loadProvider();
     final q = widget.initialQuery.trim();
-    if (q.isNotEmpty) {
+    if (q.isNotEmpty && mounted) {
       WidgetsBinding.instance
           .addPostFrameCallback((_) => _send(text: q));
     }
+  }
+
+  Future<void> _loadProvider() async {
+    _providers = ProviderService.list();
+    if (_providers.isNotEmpty) {
+      try {
+        final sp = await SharedPreferences.getInstance();
+        final saved = sp.getString('zy_ai_workbench_provider');
+        _providerId = _providers.any((p) => p.id == saved)
+            ? saved
+            : (_providers.any((p) => p.id == ProviderService.firstId())
+                ? ProviderService.firstId()
+                : _providers.first.id);
+      } catch (_) {}
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _saveProvider(String id) async {
+    _providerId = id;
+    try {
+      final sp = await SharedPreferences.getInstance();
+      await sp.setString('zy_ai_workbench_provider', id);
+    } catch (_) {}
+    if (mounted) setState(() {});
   }
 
   @override
@@ -57,7 +91,7 @@ class _ChatPageState extends State<ChatPage> {
     });
 
     final memories = await MemorySearchService.retrieve(q);
-    final pid = ProviderService.firstId();
+    final pid = _providerId ?? ProviderService.firstId();
     String answer;
 
     if (pid == null) {
@@ -129,7 +163,34 @@ class _ChatPageState extends State<ChatPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.transparent,
-      appBar: AppBar(title: const Text('问一句')),
+      appBar: AppBar(
+        title: const Text('问一句'),
+        actions: [
+          if (_providers.isEmpty)
+            IconButton(
+              tooltip: '配置模型',
+              onPressed: () async {
+                await Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const ModelSettingsPage()));
+                await _loadProvider();
+              },
+              icon: const Icon(Icons.key_outlined, size: 20, color: Zc.text2),
+            )
+          else
+            PopupMenuButton<String>(
+              tooltip: '切换模型',
+              onSelected: _saveProvider,
+              itemBuilder: (_) => _providers
+                  .map((p) => PopupMenuItem(
+                        value: p.id,
+                        child: Text('${p.name} · ${p.model}',
+                            style: const TextStyle(fontSize: 12)),
+                      ))
+                  .toList(),
+              icon: const Icon(Icons.memory, size: 20, color: Zc.text2),
+            ),
+        ],
+      ),
       body: Column(
         children: [
           Expanded(
