@@ -143,7 +143,7 @@ class _CommandPalettePageState extends State<CommandPalettePage> {
                 hintStyle: const TextStyle(fontSize: 13, color: Zc.text3),
                 prefixIcon: const Icon(Icons.search, size: 18, color: Zc.text3),
                 filled: true,
-                fillColor: Colors.white.withOpacity(0.04),
+                fillColor: Zc.inputFill,
                 contentPadding: const EdgeInsets.symmetric(vertical: 12),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(Zc.radiusBtn),
