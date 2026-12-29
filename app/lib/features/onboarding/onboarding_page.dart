@@ -3,7 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/theme/zc.dart';
 import '../../core/ui/ai_core.dart';
-import '../../core/ui/holo_effects.dart';
+import '../../core/ui/galaxy_background.dart';
 import '../../core/ui/holo_panel.dart';
 
 /// 首次启动引导（3 步，可跳过，可重看）
@@ -90,7 +90,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
       backgroundColor: Zc.bg0,
       body: Stack(
         children: [
-          const Positioned.fill(child: HoloBackground()),
+          const Positioned.fill(child: GalaxyBackground()),
           SafeArea(
             child: Column(
               children: [
@@ -123,7 +123,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                       _page(
                         icon: Icons.dashboard_customize_outlined,
                         title: '画布思考 · 数据留在本机',
-                        subtitle: '把主题、观点、素材拖到画布上融合、关联\n默认本地，Key 经 Keystore 加密，云端由你决定\n\n知人情冷暖，忆大爱无疆',
+                        subtitle: '把主题、观点、素材拖到画布上融合、关联\n默认本地，Key 经 Keystore 加密，云端由你决定\n\n知人间冷暖，忆大爱无疆',
                       ),
                     ],
                   ),
