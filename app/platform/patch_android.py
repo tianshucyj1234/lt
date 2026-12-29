@@ -56,10 +56,17 @@ def patch_manifest():
 def patch_gradle():
     for f in glob.glob('android/app/build.gradle*'):
         s = open(f, encoding='utf-8').read()
-        s = re.sub(r'minSdkVersion\s+\S+', 'minSdkVersion 23', s)
-        s = re.sub(r'minSdk\s*=\s*\S+', 'minSdk = 23', s)
-        s = re.sub(r'compileSdkVersion\s+\S+', 'compileSdkVersion 36', s)
-        s = re.sub(r'compileSdk\s*=\s*\S+', 'compileSdk = 36', s)
+        if f.endswith('.kts'):
+            # 逐行替换，避免误伤 flutter.compileSdkVersion / flutter.minSdkVersion
+            s = re.sub(r'(?m)^(\s*)minSdk\s*=\s*.*$',
+                       r'\g<1>minSdk = 23', s)
+            s = re.sub(r'(?m)^(\s*)compileSdk\s*=\s*.*$',
+                       r'\g<1>compileSdk = 36', s)
+        else:
+            s = re.sub(r'(?m)^(\s*)minSdkVersion\s+.*$',
+                       r'\g<1>minSdkVersion 23', s)
+            s = re.sub(r'(?m)^(\s*)compileSdkVersion\s+.*$',
+                       r'\g<1>compileSdkVersion 36', s)
         open(f, 'w', encoding='utf-8').write(s)
         print('gradle patched', f)
 
