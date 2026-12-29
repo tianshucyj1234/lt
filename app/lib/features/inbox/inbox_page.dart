@@ -88,10 +88,10 @@ class _InboxPageState extends State<InboxPage>
                 IconButton(
                   tooltip: '关闭',
                   onPressed: () => Navigator.pop(ctx, false),
-                  icon: const Icon(Icons.close, size: 20, color: Zc.text2),
+                  icon: const Icon(Icons.close, size: 19, color: Zc.text2),
                   visualDensity: VisualDensity.compact,
                   constraints:
-                      const BoxConstraints.tightFor(width: 34, height: 34),
+                      const BoxConstraints.tightFor(width: 40, height: 40),
                   padding: EdgeInsets.zero,
                 ),
               ]),
