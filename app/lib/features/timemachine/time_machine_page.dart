@@ -130,7 +130,7 @@ class _TimeMachinePageState extends State<TimeMachinePage> {
                 ),
               ]),
               const SizedBox(height: 4),
-              const Text('支持多步撤销：记忆编辑/移入回收站、待办新增/编辑/完成/删除、规则新建/启停/画布修改。',
+              const Text('支持多步撤销：记忆编辑/移入回收站/恢复、待办新增/编辑/完成/删除、标签/项目增删、规则新建/启停/画布修改。',
                   style: TextStyle(fontSize: 11.5, height: 1.6, color: Zc.text2)),
               const SizedBox(height: 10),
               if (ops.isEmpty)
