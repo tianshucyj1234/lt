@@ -9,6 +9,7 @@ import '../settings/model_settings_page.dart';
 import '../settings/permissions_page.dart';
 import '../backup/backup_page.dart';
 import '../repo/repos_page.dart';
+import '../onboarding/onboarding_page.dart';
 import '../report/report_page.dart';
 import '../settings/privacy_page.dart';
 import '../todo/todo_page.dart';
@@ -187,6 +188,19 @@ class _MePageState extends State<MePage> {
                   trailing: const Icon(Icons.chevron_right, color: Zc.text3),
                   onTap: () => Navigator.of(context).push(MaterialPageRoute(
                       builder: (_) => const BoardsPage())),
+                ),
+                const Divider(color: Zc.line, height: 1),
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.auto_stories_outlined,
+                      color: Zc.accent2),
+                  title: const Text('使用引导', style: TextStyle(fontSize: 14)),
+                  subtitle: const Text('重看 3 步上手引导',
+                      style: TextStyle(fontSize: 11, color: Zc.text2)),
+                  trailing: const Icon(Icons.chevron_right, color: Zc.text3),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const OnboardingPage())),
                 ),
               ],
             ),
