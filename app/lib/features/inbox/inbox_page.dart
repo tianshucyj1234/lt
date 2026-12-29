@@ -94,7 +94,7 @@ class _InboxPageState extends State<InboxPage>
                   hintText: '想到什么、看到什么，先记下来…',
                   hintStyle: const TextStyle(color: Zc.text3),
                   filled: true,
-                  fillColor: Colors.white.withOpacity(0.04),
+                  fillColor: Zc.inputFill,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(Zc.radiusBtn),
                     borderSide: const BorderSide(color: Zc.line),
