@@ -12,6 +12,11 @@ class AppSettings extends ChangeNotifier {
   bool _autoBackup = false;
   bool _remoteEmbedding = false;
   bool _autoBrief = false;
+  String _homeName = '知忆';
+  String _homeSlogan = '知人间冷暖，忆大爱无疆';
+  String _homeTagline = '记录温暖，连接善意，让每一份记忆都有意义';
+  String? _avatarPath;
+  String? _coverPath;
 
   bool get localOnly => _localOnly;
   bool get minimalTheme => _minimalTheme;
@@ -19,6 +24,11 @@ class AppSettings extends ChangeNotifier {
   bool get autoBackup => _autoBackup;
   bool get remoteEmbedding => _remoteEmbedding;
   bool get autoBrief => _autoBrief;
+  String get homeName => _homeName;
+  String get homeSlogan => _homeSlogan;
+  String get homeTagline => _homeTagline;
+  String? get avatarPath => _avatarPath;
+  String? get coverPath => _coverPath;
 
   Future<void> load() async {
     try {
@@ -29,6 +39,13 @@ class AppSettings extends ChangeNotifier {
       _autoBackup = sp.getBool('zy_auto_backup') ?? false;
       _remoteEmbedding = sp.getBool('zy_remote_embedding') ?? false;
       _autoBrief = sp.getBool('zy_auto_brief') ?? false;
+      _homeName = sp.getString('zy_home_name') ?? '知忆';
+      _homeSlogan =
+          sp.getString('zy_home_slogan') ?? '知人间冷暖，忆大爱无疆';
+      _homeTagline = sp.getString('zy_home_tagline') ??
+          '记录温暖，连接善意，让每一份记忆都有意义';
+      _avatarPath = sp.getString('zy_avatar_path');
+      _coverPath = sp.getString('zy_cover_path');
       notifyListeners();
     } catch (_) {}
   }
@@ -85,5 +102,62 @@ class AppSettings extends ChangeNotifier {
       final sp = await SharedPreferences.getInstance();
       await sp.setBool('zy_auto_brief', v);
     } catch (_) {}
+  }
+
+  Future<void> setHomeProfile({
+    String? name,
+    String? slogan,
+    String? tagline,
+    String? avatarPath,
+    String? coverPath,
+    bool removeAvatar = false,
+    bool removeCover = false,
+  }) async {
+    if (name != null && name.trim().isNotEmpty) {
+      _homeName = name.trim();
+    }
+    if (slogan != null && slogan.trim().isNotEmpty) {
+      _homeSlogan = slogan.trim();
+    }
+    if (tagline != null && tagline.trim().isNotEmpty) {
+      _homeTagline = tagline.trim();
+    }
+    if (removeAvatar) {
+      _avatarPath = null;
+    } else if (avatarPath != null) {
+      _avatarPath = avatarPath;
+    }
+    if (removeCover) {
+      _coverPath = null;
+    } else if (coverPath != null) {
+      _coverPath = coverPath;
+    }
+    notifyListeners();
+    try {
+      final sp = await SharedPreferences.getInstance();
+      await sp.setString('zy_home_name', _homeName);
+      await sp.setString('zy_home_slogan', _homeSlogan);
+      await sp.setString('zy_home_tagline', _homeTagline);
+      if (removeAvatar) {
+        await sp.remove('zy_avatar_path');
+      } else if (_avatarPath != null) {
+        await sp.setString('zy_avatar_path', _avatarPath!);
+      }
+      if (removeCover) {
+        await sp.remove('zy_cover_path');
+      } else if (_coverPath != null) {
+        await sp.setString('zy_cover_path', _coverPath!);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> resetHomeProfile() async {
+    await setHomeProfile(
+      name: '知忆',
+      slogan: '知人间冷暖，忆大爱无疆',
+      tagline: '记录温暖，连接善意，让每一份记忆都有意义',
+      removeAvatar: true,
+      removeCover: true,
+    );
   }
 }
