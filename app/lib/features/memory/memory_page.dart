@@ -15,6 +15,8 @@ class MemoryPage extends StatefulWidget {
 class _MemoryPageState extends State<MemoryPage> {
   List<Map<String, Object?>> _items = const [];
   bool _loading = true;
+  final _q = TextEditingController();
+  String _query = '';
 
   @override
   void initState() {
@@ -23,12 +25,19 @@ class _MemoryPageState extends State<MemoryPage> {
   }
 
   void _load() {
-    final list = ZyDb.instance.memoryItems();
+    final list = _query.isEmpty
+        ? ZyDb.instance.memoryItems()
+        : ZyDb.instance.searchMemories(_query);
     if (!mounted) return;
     setState(() {
       _items = list;
       _loading = false;
     });
+  }
+
+  void _search(String q) {
+    _query = q.trim();
+    _load();
   }
 
   @override
@@ -45,20 +54,56 @@ class _MemoryPageState extends State<MemoryPage> {
           ),
         ],
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
-          : _items.isEmpty
-              ? const ZcEmptyState(
-                  icon: Icons.stacked_line_chart_outlined,
-                  title: '还没有记忆',
-                  hint: '收件箱里的内容经过规则与 AI 处理后会沉淀到这里\n可按 情景 / 语义 / 程序 / 工作 四层查看',
-                )
-              : ListView(
-                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 100),
-                  children: [
-                    const Text('四层记忆 · 可溯源',
-                        style: TextStyle(fontSize: 12, color: Zc.text2)),
-                    const SizedBox(height: 16),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+            child: TextField(
+              controller: _q,
+              onSubmitted: _search,
+              onChanged: (_) {},
+              style: const TextStyle(fontSize: 14, color: Zc.text),
+              decoration: InputDecoration(
+                hintText: '搜索记忆（支持任意子串）',
+                hintStyle: const TextStyle(fontSize: 13, color: Zc.text3),
+                prefixIcon: const Icon(Icons.search, size: 18, color: Zc.text3),
+                suffixIcon: IconButton(
+                  icon: const Icon(Icons.arrow_forward, size: 18, color: Zc.text3),
+                  onPressed: () => _search(_q.text),
+                ),
+                filled: true,
+                fillColor: Colors.white.withOpacity(0.04),
+                contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(Zc.radiusBtn),
+                  borderSide: const BorderSide(color: Zc.line),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(Zc.radiusBtn),
+                  borderSide: const BorderSide(color: Zc.line),
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: _loading
+                ? const Center(
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : _items.isEmpty
+                    ? ZcEmptyState(
+                        icon: Icons.stacked_line_chart_outlined,
+                        title: _query.isEmpty ? '还没有记忆' : '没有找到匹配的记忆',
+                        hint: _query.isEmpty
+                            ? '收件箱里的内容经过规则与 AI 处理后会沉淀到这里\n可按 情景 / 语义 / 程序 / 工作 四层查看'
+                            : '换一个关键词试试',
+                      )
+                    : ListView(
+                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 100),
+                        children: [
+                          const Text('四层记忆 · 可溯源',
+                              style: TextStyle(
+                                  fontSize: 12, color: Zc.text2)),
+                          const SizedBox(height: 16),
                     ..._items.map((m) => ZcCard(
                           margin: const EdgeInsets.only(bottom: 12),
                           child: Column(
@@ -90,8 +135,11 @@ class _MemoryPageState extends State<MemoryPage> {
                             ],
                           ),
                         )),
-                  ],
-                ),
+                        ],
+                      ),
+          ),
+        ],
+      ),
     );
   }
 }
