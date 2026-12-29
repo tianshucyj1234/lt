@@ -66,6 +66,20 @@ class _PrivacyPageState extends State<PrivacyPage> {
                     SwitchListTile(
                       contentPadding:
                           const EdgeInsets.symmetric(horizontal: 12),
+                      title: const Text('云端向量检索（模型 embedding）',
+                          style: TextStyle(fontSize: 14)),
+                      subtitle: const Text(
+                          '开启后会把记忆内容发给你配置的模型生成向量；默认关闭，失败自动回退本地向量',
+                          style: TextStyle(fontSize: 11, color: Zc.text2)),
+                      value: settings.remoteEmbedding,
+                      onChanged: (v) {
+                        settings.setRemoteEmbedding(v);
+                      },
+                    ),
+                    const Divider(color: Zc.line, height: 1),
+                    SwitchListTile(
+                      contentPadding:
+                          const EdgeInsets.symmetric(horizontal: 12),
                       title: const Text('剪贴板监听（仅前台）',
                           style: TextStyle(fontSize: 14)),
                       subtitle: const Text(
