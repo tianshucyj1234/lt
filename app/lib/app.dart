@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'core/capture/clipboard_watcher.dart';
+import 'core/l10n/zh_material_localizations.dart';
 import 'core/router/app_router.dart';
 import 'core/repo/repo_service.dart';
 import 'core/settings/app_settings.dart';
@@ -25,6 +26,12 @@ class ZhiyiApp extends StatelessWidget {
           title: AppSettings.instance.homeName,
           debugShowCheckedModeBanner: false,
           theme: buildZcTheme(minimal: AppSettings.instance.minimalTheme),
+          locale: const Locale('zh', 'CN'),
+          supportedLocales: const [Locale('zh', 'CN'), Locale('en', 'US')],
+          localizationsDelegates: const [
+            ZhMaterialLocalizationsDelegate(),
+            DefaultWidgetsLocalizations.delegate,
+          ],
           routerConfig: appRouter,
           builder: (context, child) {
             // 数据库未就绪时，在顶层给出明确人话提示（不崩溃）
