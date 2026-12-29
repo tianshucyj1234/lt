@@ -272,7 +272,7 @@ class _MemoryPageState extends State<MemoryPage> {
                   onPressed: () => _search(_q.text),
                 ),
                 filled: true,
-                fillColor: Colors.white.withOpacity(0.04),
+                fillColor: Zc.inputFill,
                 contentPadding: const EdgeInsets.symmetric(vertical: 12),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(Zc.radiusBtn),
