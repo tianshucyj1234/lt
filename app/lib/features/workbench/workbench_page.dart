@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -25,6 +27,7 @@ class WorkbenchPage extends StatefulWidget {
 class _WorkbenchPageState extends State<WorkbenchPage> {
   final _q = TextEditingController();
   List<int> _week = List<int>.filled(7, 0);
+  List<int> _weekMem = List<int>.filled(7, 0);
   int _events = 0, _memories = 0, _todos = 0, _proc = 0, _need = 0;
 
   @override
@@ -57,6 +60,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
 
     final now = DateTime.now();
     final week = <int>[];
+    final weekMem = <int>[];
     for (var i = 6; i >= 0; i--) {
       final day = DateTime(now.year, now.month, now.day)
           .subtract(Duration(days: i));
@@ -64,9 +68,14 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
           'SELECT COUNT(*) c FROM events WHERE repo_id=? AND ts>=? AND ts<?',
           [repo, day.millisecondsSinceEpoch,
            day.add(const Duration(days: 1)).millisecondsSinceEpoch]));
+      weekMem.add(count(
+          "SELECT COUNT(*) c FROM memory_items WHERE repo_id=? AND status='active' AND ts>=? AND ts<?",
+          [repo, day.millisecondsSinceEpoch,
+           day.add(const Duration(days: 1)).millisecondsSinceEpoch]));
     }
     setState(() {
       _week = week;
+      _weekMem = weekMem;
       _events = count(
           'SELECT COUNT(*) c FROM events WHERE repo_id=?', [repo]);
       _memories = count(
@@ -110,7 +119,10 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
                   style: TextStyle(
                       fontSize: 24,
                       fontWeight: FontWeight.w700,
-                      letterSpacing: 2)),
+                      letterSpacing: 2,
+                      shadows: [
+                        Shadow(color: Color(0x886F8BFF), blurRadius: 18),
+                      ])),
               SizedBox(height: 2),
               Text('第二大脑 · 自动化中枢',
                   style: TextStyle(fontSize: 11.5, color: Zc.text2)),
@@ -251,6 +263,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         HoloPanel(
+          blur: true,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -261,11 +274,17 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
                   style: TextStyle(fontSize: 11, color: Zc.text2)),
               const SizedBox(height: 10),
               MiniBars(values: _week),
+              const SizedBox(height: 14),
+              const Text('近 7 天新增记忆',
+                  style: TextStyle(fontSize: 11, color: Zc.text2)),
+              const SizedBox(height: 10),
+              MiniBars(values: _weekMem),
             ],
           ),
         ),
         const SizedBox(height: 12),
         HoloPanel(
+          blur: true,
           child: Row(
             children: [
               RingStat(value: processedRatio.toDouble(), label: '已整理'),
@@ -290,6 +309,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
         ),
         const SizedBox(height: 12),
         HoloPanel(
+          blur: true,
           padding: const EdgeInsets.all(14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -321,9 +341,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
               children: [
                 Positioned.fill(
                   child: IgnorePointer(
-                    child: CustomPaint(
-                      painter: _ModuleLinksPainter(wide: wide),
-                    ),
+                    child: _ModuleLinks(wide: wide),
                   ),
                 ),
                 SingleChildScrollView(
@@ -370,9 +388,54 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
 
 
 /// 模块之间的神经光线（工作台装饰层，不拦截点击）
+class _ModuleLinks extends StatefulWidget {
+  final bool wide;
+  const _ModuleLinks({required this.wide});
+
+  @override
+  State<_ModuleLinks> createState() => _ModuleLinksState();
+}
+
+class _ModuleLinksState extends State<_ModuleLinks>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+      vsync: this, duration: const Duration(seconds: 16))
+    ..repeat();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.of(context).disableAnimations) {
+      return CustomPaint(
+        painter: _ModuleLinksPainter(wide: widget.wide, t: 0),
+      );
+    }
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, _) => CustomPaint(
+        painter: _ModuleLinksPainter(wide: widget.wide, t: _c.value),
+      ),
+    );
+  }
+}
+
 class _ModuleLinksPainter extends CustomPainter {
   final bool wide;
-  _ModuleLinksPainter({required this.wide});
+  final double t;
+  _ModuleLinksPainter({required this.wide, required this.t});
+
+  Offset _bezier(Offset p0, Offset p1, Offset p2, Offset p3, double u) {
+    final v = 1 - u;
+    return p0 * (v * v * v) +
+        p1 * (3 * v * v * u) +
+        p2 * (3 * v * u * u) +
+        p3 * (u * u * u);
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -390,22 +453,40 @@ class _ModuleLinksPainter extends CustomPainter {
       ..color = const Color(0xFF6F8BFF).withOpacity(0.16)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.0);
     for (var i = 0; i < targets.length; i++) {
-      final t = targets[i];
+      final target = targets[i];
+      final p1 = Offset(top.dx, top.dy + 80);
+      final p2 = Offset(target.dx, target.dy - 80);
       final path = Path()
         ..moveTo(top.dx, top.dy)
-        ..cubicTo(top.dx, top.dy + 80, t.dx, t.dy - 80, t.dx, t.dy);
+        ..cubicTo(p1.dx, p1.dy, p2.dx, p2.dy, target.dx, target.dy);
       canvas.drawPath(path, paint);
       canvas.drawCircle(
-          t,
+          target,
           2.2,
           Paint()
             ..color = (i % 2 == 0
                     ? const Color(0xFF56E1FF)
                     : const Color(0xFF9B7BFF))
                 .withOpacity(0.35));
+      // 沿神经线流动的数据光点
+      for (var j = 0; j < 2; j++) {
+        final u = (t * 0.7 + j * 0.24 + i * 0.11) % 1.0;
+        final p = _bezier(top, p1, p2, target, u);
+        canvas.drawCircle(
+          p,
+          1.6,
+          Paint()
+            ..color = (j == 0
+                    ? const Color(0xFF8CB4FF)
+                    : const Color(0xFFB69BFF))
+                .withOpacity(0.75 - u * 0.35)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.5),
+        );
+      }
     }
   }
 
   @override
-  bool shouldRepaint(_ModuleLinksPainter old) => old.wide != wide;
+  bool shouldRepaint(_ModuleLinksPainter old) =>
+      old.t != t || old.wide != wide;
 }
