@@ -4,7 +4,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:go_router/go_router.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -12,8 +11,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/ai/ai_draft.dart';
 import '../../core/canvas/canvas_service.dart';
 import '../../core/provider/provider_service.dart';
+import '../../core/settings/app_settings.dart';
 import '../../core/theme/zc.dart';
+import '../../core/ui/exit_app.dart';
 import '../../widgets/zc_widgets.dart';
+import '../ai/ai_workspace_page.dart';
 import '../event/event_detail_page.dart';
 
 /// 主题 / 观点画布（自由拖动 + 融合 + 关联 + 来源）
@@ -188,7 +190,7 @@ class _CanvasPageState extends State<CanvasPage> {
       backgroundColor: Zc.bg1,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => StatefulBuilder(
+      builder: (ctx) => ZySheetClose(child: StatefulBuilder(
         builder: (ctx, setSheet) {
           final gs = CanvasService.groups(widget.boardId);
           return ListView(
@@ -226,7 +228,7 @@ class _CanvasPageState extends State<CanvasPage> {
             ],
           );
         },
-      ),
+      )),
     );
   }
 
@@ -428,7 +430,7 @@ class _CanvasPageState extends State<CanvasPage> {
       backgroundColor: Zc.bg1,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => ListView(
+      builder: (ctx) => ZySheetClose(child: ListView(
         shrinkWrap: true,
         padding: const EdgeInsets.all(16),
         children: [
@@ -457,7 +459,7 @@ class _CanvasPageState extends State<CanvasPage> {
             );
           }),
         ],
-      ),
+      )),
     );
   }
 
@@ -477,9 +479,21 @@ class _CanvasPageState extends State<CanvasPage> {
           children: [
             Row(children: [
               ZcPill('${n['type']}', color: _typeColor('${n['type']}')),
-              const Spacer(),
-              Text('${n['id']}',
-                  style: const TextStyle(fontSize: 10, color: Zc.text3)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text('${n['id']}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 10, color: Zc.text3)),
+              ),
+              IconButton(
+                tooltip: '关闭',
+                onPressed: () => Navigator.pop(ctx),
+                icon: const Icon(Icons.close, size: 18, color: Zc.text3),
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                padding: EdgeInsets.zero,
+              ),
             ]),
             const SizedBox(height: 10),
             Text('${n['title']}',
@@ -644,7 +658,7 @@ class _CanvasPageState extends State<CanvasPage> {
       backgroundColor: Zc.bg1,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => StatefulBuilder(
+      builder: (ctx) => ZySheetClose(child: StatefulBuilder(
         builder: (ctx, setSheet) {
           final list = CanvasService.edgesForNode(widget.boardId, id);
           return ListView(
@@ -681,7 +695,7 @@ class _CanvasPageState extends State<CanvasPage> {
             ],
           );
         },
-      ),
+      )),
     );
   }
 
@@ -699,7 +713,7 @@ class _CanvasPageState extends State<CanvasPage> {
         providerId: pid,
         prompt: '请把这个画布节点的内容扩写成更完整、清晰的版本，保持原意，中文 3-6 句：'
             '\n标题：${n['title']}\n内容：${n['body'] ?? ''}',
-        system: '你是知忆的画布助手，负责把简短想法展开成具体内容。',
+        system: '你是${AppSettings.instance.homeName}的画布助手，负责把简短想法展开成具体内容。',
       );
       CanvasService.updateNode('${n['id']}', body: out);
       _load();
@@ -803,7 +817,7 @@ class _CanvasPageState extends State<CanvasPage> {
           prompt: '请基于以下画布内容，生成一段用户可以直接粘贴发送给 AI 的中文提示词。'
               '如果内容里有多个观点，要明确要求 AI 融合它们并给出下一步行动；'
               '只输出提示词本身，不要解释，不要 markdown 代码块。\n$material',
-          system: '你是知忆的画布协作助手，擅长把零散观点整理成下一步可执行的 AI 提示词。',
+          system: '你是${AppSettings.instance.homeName}的画布协作助手，擅长把零散观点整理成下一步可执行的 AI 提示词。',
         );
         if (out.trim().isNotEmpty) prompt = out.trim();
       }
@@ -812,7 +826,8 @@ class _CanvasPageState extends State<CanvasPage> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: Text('提示词已填入 AI 工作台输入框；确认后由你发送')));
-    context.go('/workbench');
+    await Navigator.of(context, rootNavigator: true).push(
+        MaterialPageRoute(builder: (_) => const AiWorkspacePage()));
   }
 
   Future<void> _merge() async {
@@ -934,7 +949,7 @@ class _CanvasPageState extends State<CanvasPage> {
     for (final n in _nodes) {
       final x = (n['x'] as num?)?.toDouble() ?? 0;
       final y = (n['y'] as num?)?.toDouble() ?? 0;
-      if (pos.dx >= x && pos.dx <= x + 190 && pos.dy >= y && pos.dy <= y + 110) {
+      if (pos.dx >= x && pos.dx <= x + 190 && pos.dy >= y && pos.dy <= y + 134) {
         return true;
       }
     }
@@ -999,7 +1014,7 @@ class _CanvasPageState extends State<CanvasPage> {
       minX = math.min(minX, x);
       minY = math.min(minY, y);
       maxX = math.max(maxX, x + 190);
-      maxY = math.max(maxY, y + 110);
+      maxY = math.max(maxY, y + 134);
     }
     const pad = 48.0;
     final sx = (_viewSize.width - pad * 2) / math.max(1, maxX - minX);
