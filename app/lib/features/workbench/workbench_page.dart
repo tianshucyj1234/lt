@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/db/zy_db.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/zc.dart';
-import '../../core/ui/ai_core.dart';
+import '../ai/ai_workbench_panel.dart';
 import '../../core/ui/holo_chart.dart';
 import '../../core/ui/holo_panel.dart';
 import '../../core/undo/undo_service.dart';
@@ -24,7 +24,6 @@ class WorkbenchPage extends StatefulWidget {
 }
 
 class _WorkbenchPageState extends State<WorkbenchPage> {
-  final _q = TextEditingController();
   List<int> _week = List<int>.filled(7, 0);
   List<int> _weekMem = List<int>.filled(7, 0);
   int _events = 0, _memories = 0, _todos = 0, _proc = 0, _need = 0;
@@ -42,7 +41,6 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
   @override
   void dispose() {
     UndoService.instance.removeListener(_load);
-    _q.dispose();
     super.dispose();
   }
 
@@ -93,14 +91,6 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
     });
   }
 
-  Future<void> _ask() async {
-    final q = _q.text.trim();
-    _q.clear();
-    await Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => ChatPage(initialQuery: q)));
-    _load();
-  }
-
   void _push(Widget page) {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
   }
@@ -142,47 +132,8 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
         HoloPanel(
           highlight: true,
           blur: true,
-          padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
-          child: Column(
-            children: [
-              const AiCore(size: 128),
-              const SizedBox(height: 6),
-              const Text('问一句，或把东西丢进来',
-                  style: TextStyle(fontSize: 13, color: Zc.text2)),
-              const SizedBox(height: 12),
-              Row(children: [
-                Expanded(
-                  child: TextField(
-                    controller: _q,
-                    onSubmitted: (_) => _ask(),
-                    style: const TextStyle(fontSize: 14, color: Zc.text),
-                    decoration: InputDecoration(
-                      hintText: '基于本地记忆提问，回答带原文出处…',
-                      hintStyle:
-                          const TextStyle(fontSize: 12.5, color: Zc.text3),
-                      filled: true,
-                      fillColor: Colors.white.withOpacity(0.05),
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 12),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(999),
-                        borderSide: const BorderSide(color: Zc.line),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(999),
-                        borderSide: const BorderSide(color: Zc.line),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                IconButton.filled(
-                  onPressed: _ask,
-                  icon: const Icon(Icons.send, size: 18),
-                ),
-              ]),
-            ],
-          ),
+          padding: EdgeInsets.zero,
+          child: const AiWorkbenchPanel(),
         ),
         const SizedBox(height: 14),
         Wrap(spacing: 10, runSpacing: 10, children: [
