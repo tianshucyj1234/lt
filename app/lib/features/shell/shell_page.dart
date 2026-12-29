@@ -31,7 +31,21 @@ class ShellPage extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                NavigationRail(
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      colors: [
+                        Colors.white.withOpacity(0.035),
+                        Colors.transparent,
+                      ],
+                    ),
+                    border: Border(
+                      right: BorderSide(color: Colors.white.withOpacity(0.06)),
+                    ),
+                  ),
+                  child: NavigationRail(
                   backgroundColor: Colors.transparent,
                   selectedIndex: navigationShell.currentIndex,
                   labelType: wide
@@ -56,6 +70,7 @@ class ShellPage extends StatelessWidget {
                                 style: const TextStyle(fontSize: 10)),
                           ))
                       .toList(),
+                  ),
                 ),
                 const VerticalDivider(color: Zc.line, width: 1),
                 Expanded(child: navigationShell),
