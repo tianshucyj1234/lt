@@ -46,6 +46,14 @@ class CaptureService {
         if (id != null) await RuleEngine.processEvent(id);
       }
     }
+    try {
+      final pending = ZyDb.instance.newEventIds();
+      for (final id in pending) {
+        try {
+          await RuleEngine.processEvent(id);
+        } catch (_) {}
+      }
+    } catch (_) {}
   }
 
   /// 分享进来的图片 / PDF：图片 OCR、PDF 抽正文，失败也留一条事件
