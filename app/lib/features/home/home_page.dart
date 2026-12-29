@@ -8,6 +8,7 @@ import '../../core/db/zy_db.dart';
 import '../../core/memory/memory_service.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/zc.dart';
+import '../../core/ui/holo_panel.dart';
 import '../../core/ui/zhiyi_core.dart';
 import '../../core/undo/undo_service.dart';
 import '../../widgets/zc_widgets.dart';
