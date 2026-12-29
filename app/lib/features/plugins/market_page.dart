@@ -20,7 +20,7 @@ class MarketPage extends StatefulWidget {
 
 class _MarketPageState extends State<MarketPage> {
   List<MarketPlugin> _items = const [];
-  Set<String> _installed = const {};
+  Map<String, String> _installed = const {};
   bool _loading = true;
   String? _error;
   String? _installing;
@@ -39,7 +39,7 @@ class _MarketPageState extends State<MarketPage> {
     });
     try {
       final list = await MarketService.fetch();
-      final installed = ZyDb.instance.installedPlugins().map((e) => '${e['plugin_key']}').toSet();
+      final installed = {for (final e in ZyDb.instance.installedPlugins()) '${e['plugin_key']}': '${e['version']}'};
       if (!mounted) return;
       setState(() {
         _items = list;
@@ -69,7 +69,7 @@ class _MarketPageState extends State<MarketPage> {
       final f = File(p.join(dir.path, '${plugin.key}_${plugin.version}.zip'));
       await f.writeAsBytes(resp.bodyBytes);
       final status = await PluginService.importZip(f.path);
-      final installed = ZyDb.instance.installedPlugins().map((e) => '${e['plugin_key']}').toSet();
+      final installed = {for (final e in ZyDb.instance.installedPlugins()) '${e['plugin_key']}': '${e['version']}'};
       if (!mounted) return;
       setState(() {
         _installed = installed;
@@ -152,7 +152,9 @@ class _MarketPageState extends State<MarketPage> {
                         : ListView(
                             padding: const EdgeInsets.fromLTRB(20, 0, 20, 100),
                             children: shown.map((p) {
-                              final installed = _installed.contains(p.key);
+                              final installedVersion = _installed[p.key];
+                              final installed = installedVersion != null;
+                              final hasUpgrade = installed && installedVersion != p.version;
                               return ZcCard(
                                 margin: const EdgeInsets.only(bottom: 10),
                                 padding: const EdgeInsets.all(14),
@@ -195,13 +197,15 @@ class _MarketPageState extends State<MarketPage> {
                                     Align(
                                       alignment: Alignment.centerRight,
                                       child: FilledButton(
-                                        onPressed: installed ||
+                                        onPressed: (installed && !hasUpgrade) ||
                                                 _installing != null
                                             ? null
                                             : () => _install(p),
                                         child: Text(
                                           installed
-                                              ? '已安装'
+                                              ? (hasUpgrade
+                                                  ? '升级到 v${p.version}'
+                                                  : '已安装')
                                               : _installing == p.key
                                                   ? '安装中…'
                                                   : '安装',
