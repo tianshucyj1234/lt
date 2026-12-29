@@ -52,6 +52,29 @@ class PlatformBridge {
     return const [];
   }
 
+  static Future<List<Map<String, String>>> pendingSharedFiles() async {
+    try {
+      final r = await _ch.invokeMethod('pendingSharedFiles');
+      if (r is List) {
+        return r.map((e) {
+          final m = e as Map;
+          return {
+            'path': '${m['path'] ?? ''}',
+            'name': '${m['name'] ?? ''}',
+            'mime': '${m['mime'] ?? ''}',
+          };
+        }).toList();
+      }
+    } catch (_) {}
+    return const [];
+  }
+
+  static Future<void> clearPendingSharedFiles() async {
+    try {
+      await _ch.invokeMethod('clearPendingSharedFiles');
+    } catch (_) {}
+  }
+
   static Future<void> clearPendingShares() async {
     try {
       await _ch.invokeMethod('clearPendingShares');
