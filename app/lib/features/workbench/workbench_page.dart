@@ -133,7 +133,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
           highlight: true,
           blur: true,
           padding: EdgeInsets.zero,
-          child: const AiWorkbenchPanel(),
+          child: AiWorkbenchPanel(compact: compact),
         ),
         const SizedBox(height: 14),
         Wrap(spacing: 10, runSpacing: 10, children: [
