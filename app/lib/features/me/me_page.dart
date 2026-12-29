@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/db/zy_db.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/zc.dart';
+import '../../core/ui/exit_app.dart';
 import '../../widgets/zc_widgets.dart';
 import '../canvas/boards_page.dart';
 import '../chat/chat_page.dart';
@@ -82,7 +83,17 @@ class _MePageState extends State<MePage> {
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      appBar: AppBar(title: const Text('我的')),
+      appBar: AppBar(
+        title: const Text('我的'),
+        actions: [
+          IconButton(
+            tooltip: '退出应用',
+            onPressed: () => confirmExitApp(context),
+            icon: const Icon(Icons.power_settings_new, color: Zc.text2),
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 100),
         children: [
