@@ -1,32 +1,49 @@
 # 知忆（ZhiYi）· lt
 
-本地优先的「第二大脑 + 自动化中枢」。
+本地优先的「第二大脑 + 自动化中枢」：把通知、分享、截图、语音、PDF、网页、RSS、Webhook 收成统一事件，用规则/记忆/画布/BYOK 模型整理；数据默认留在本机。
 
-- 设计稿与审查报告：`docs/`
-- Flutter 工程：`app/`
-- 当前状态：**第一批骨架 + 核心引擎已写入**
-  - 主题 / 路由 / 五个主页面 / SQLite 冻结表结构
-  - 事件模型、收件箱手动捕获、幂等去重
-  - 规则引擎（DAG：extract / condition / memory / summary / todo / ai / stop）+ 运行与步骤日志
-  - 两条内置规则（验证码速取、账单/快递）自动处理收件箱
-  - 记忆检索（FTS5 trigram + LIKE 兜底）+ 记忆页搜索
-  - BYOK 模型配置页（OpenAI 兼容；Key 用 Keystore 加密存储）+ 连接测试
+## 目录
 
-> 已接入（Flutter 侧 + Kotlin 原生）：
-> - 分享接收（ACTION_SEND text/plain → 待同步队列 → 收件箱）
-> - 通知监听服务（授权后写入本机待同步队列）
-> - 悬浮球（点一下收录剪贴板并打开应用）
-> - 语音速记（speech_to_text）、截图 OCR（ML Kit）、网页剪藏（http + html 解析）
-> - 权限与入口引导页（通知监听 / 悬浮球 / 分享 / 语音）
-> - 5 个模板包 / 6 场景的内置规则：验证码、截图报错、语音纪要、网页剪藏、账单·快递·日程
->
-> 已补齐：
-> - PDF 正文解析（Syncfusion PDF）→ PDF 剪藏
-> - 截图报错：本地诊断知识（空指针/权限/超时/构建失败/内存/文件/数据库锁/版本/异常）→ 排查步骤 + 记忆
-> - 语音纪要：BYOK 整理纪要 + 自动抽取行动项 → 待办（无模型时降级为原始速记）
->
-> 尚未接入：工作流画布、插件中心/市场、多仓库、备份同步、主题切换、命令面板、时间机器、Digest、无障碍等（P1/P2）。
+- `app/`：Flutter 工程（Dart 源码 `lib/`、原生 `platform/`、测试 `test/`）
+- `docs/`：设计契约与实现文档
+  - `设计稿-v2.md`（v9 冻结契约）、`审查报告.md`
+  - `最终验收清单.md`、`真机测试矩阵.md`
+  - `实现状态与偏差说明.md`（最终实现 vs 设计的口径）
+  - `插件沙箱评估.md`、`SAF仓库直存评估.md`、`错误集锦.md`
+- `market/`：插件市场静态索引（`index.json`）与官方模板 zip
+- `.github/workflows/build.yml`：CI（默认只编译校验，不打包）
 
-> 推送与打包暂缓（等指令）
+## 当前状态（2026-12-29）
 
-> 说明：本仓库工作目录当前在手机内部存储；推送与打包按约定等待指令后再执行。
+功能清单 11 项已代码落地：
+
+1. UI 深度还原 + 屏幕自适应（真玻璃模糊/拉丝金属/神经线动画/AI 轨道粒子/体积光/胶片颗粒/移动端左导航/字体缩放/安全区）
+2. 平台入口后台化（通知监听原生直写主库、打开补跑规则、RSS 定时、NFC/Widget 自检）
+3. 规则引擎进阶（calendar/script 声明式沙箱/Shizuku/autoFill + 模板安装、新建规则）
+4. 插件与模板生态（市场真实 zip、升级/回滚、声明式沙箱评估）
+5. SAF 评估 + 加密仓库快照导出/导入
+6. 备份与同步（定时、WebDAV 加密、冲突合并、恢复演练）
+7. BYOK（模型 embedding 可开关、Anthropic/Gemini 原生流式、自定义适配器/价格、费用页）
+8. 其他页面（待办分类、定时简报/周报、时间机器、闪卡、导入向导、关于/更新）
+9. 工程与测试（单元/widget 测试、CI 静态分析/测试、可选发布签名、真机矩阵）
+10. 验收与清理（过期文案、空按钮审计、最终验收清单）
+11. 最终 UI 升级（两批：全球卡片玻璃化、动态神经线、节点/边发光、点阵画布、背景胶片颗粒）
+
+## 构建/测试
+
+```bash
+cd app
+flutter pub get
+flutter analyze --no-fatal-infos --no-fatal-warnings
+flutter test
+```
+
+GitHub Actions 手动触发：
+- `package=false`（默认）：只编译校验（analyze + config-only + Kotlin 编译），**不打包 APK**
+- `package=true`：构建 release APK；如果仓库 Secrets 配了 `KEYSTORE_B64/KEYSTORE_PASSWORD/KEY_ALIAS/KEY_PASSWORD`，会用 `apksigner` 重新签名；未配置则保留默认构建并在日志里说明
+
+## 已知边界
+
+详见 `docs/实现状态与偏差说明.md`：普通 Timer 定时（非 WorkManager）、SAF 不直接跑 SQLite、Shizuku 依赖外置 App（`shizuku_api` 为 GPL-3.0）、NFC/Widget 需真机操作、JS/WASM 沙箱暂不引入、费用为估算。真机验收请按 `docs/真机测试矩阵.md` 回填。
+
+> 源码同时保存在手机内部存储：`/storage/emulated/0/知忆/`（设计稿、错误集锦、`lt/` 源码快照）。
