@@ -30,7 +30,7 @@ class _WorkflowCanvasPageState extends State<WorkflowCanvasPage> {
   static const nodeTypes = [
     'extract', 'condition', 'memory', 'summary', 'todo', 'ai',
     'diagnose', 'todosFromText', 'notify', 'http', 'confirm', 'file',
-    'calendar', 'script', 'stop'
+    'calendar', 'script', 'shizuku', 'autoFill', 'stop'
   ];
 
   @override
@@ -299,6 +299,12 @@ class _WorkflowCanvasPageState extends State<WorkflowCanvasPage> {
         return {'id': id, 'type': 'script',
                 'template': '{{event.original_text}}', 'as': 'script',
                 'next': ''};
+      case 'shizuku':
+        return {'id': id, 'type': 'shizuku', 'command': '',
+                'as': 'shizuku_out', 'next': '', 'onError': ''};
+      case 'autoFill':
+        return {'id': id, 'type': 'autoFill', 'text': '{{value}}',
+                'next': '', 'onError': ''};
       default:
         return {'id': id, 'type': 'stop'};
     }
