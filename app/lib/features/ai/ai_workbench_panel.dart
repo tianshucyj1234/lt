@@ -540,17 +540,28 @@ class _AiWorkbenchPanelState extends State<AiWorkbenchPanel> {
                 onPressed: _openModelSettings,
                 child: const Text('配置模型', style: TextStyle(fontSize: 11)),
               ),
-            IconButton(
-              tooltip: '清空对话',
-              onPressed: _msgs.isEmpty ? null : _clearHistory,
-              icon: const Icon(Icons.delete_sweep_outlined,
-                  size: 18, color: Zc.text3),
-            ),
-            IconButton(
-              tooltip: '打开完整对话',
-              onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const ChatPage())),
-              icon: const Icon(Icons.open_in_full, size: 17, color: Zc.text2),
+            PopupMenuButton<String>(
+              tooltip: '更多',
+              onSelected: (v) {
+                if (v == 'clear') {
+                  if (_msgs.isNotEmpty) _clearHistory();
+                } else if (v == 'full') {
+                  Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const ChatPage()));
+                }
+              },
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: 'clear',
+                  enabled: _msgs.isNotEmpty,
+                  child: const Text('清空对话', style: TextStyle(fontSize: 12)),
+                ),
+                const PopupMenuItem(
+                  value: 'full',
+                  child: Text('打开完整对话', style: TextStyle(fontSize: 12)),
+                ),
+              ],
+              icon: const Icon(Icons.more_horiz, size: 19, color: Zc.text2),
             ),
           ]),
           Center(
