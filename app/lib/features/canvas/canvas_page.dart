@@ -776,14 +776,24 @@ class _CanvasPageState extends State<CanvasPage> {
       width: 190,
       padding: const EdgeInsets.fromLTRB(12, 9, 10, 9),
       decoration: BoxDecoration(
-        color: Zc.surfHi.withOpacity(0.97),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withOpacity(0.45)),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [color.withOpacity(0.18), Zc.surfHi.withOpacity(0.96)],
+          stops: const [0.0, 0.55],
+        ),
+        border: Border.all(color: color.withOpacity(0.55)),
         boxShadow: [
           BoxShadow(
-              color: Colors.black.withOpacity(0.3),
-              blurRadius: 14,
-              offset: const Offset(0, 6)),
+              color: color.withOpacity(0.18),
+              blurRadius: 18,
+              spreadRadius: -4,
+              offset: const Offset(0, 4)),
+          BoxShadow(
+              color: Colors.black.withOpacity(0.34),
+              blurRadius: 16,
+              offset: const Offset(0, 8)),
         ],
       ),
       child: Column(
