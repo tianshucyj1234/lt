@@ -16,7 +16,7 @@ def patch_manifest():
     path = 'android/app/src/main/AndroidManifest.xml'
     s = open(path, encoding='utf-8').read()
     for perm in ['INTERNET', 'RECORD_AUDIO', 'POST_NOTIFICATIONS',
-                 'SYSTEM_ALERT_WINDOW', 'FOREGROUND_SERVICE']:
+                 'SYSTEM_ALERT_WINDOW', 'FOREGROUND_SERVICE', 'NFC']:
         if 'android.permission.' + perm not in s:
             s = s.replace('<application',
                           '<uses-permission android:name="android.permission.%s"/>\n    <application' % perm,
@@ -37,6 +37,19 @@ def patch_manifest():
     if 'ZyNotificationListener' not in s:
         s = s.replace('</application>', services + '    </application>', 1)
 
+    widget = '''
+        <receiver android:name=".ZyWidgetProvider" android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/zy_widget_info" />
+        </receiver>
+'''
+    if 'ZyWidgetProvider' not in s:
+        s = s.replace('</application>', widget + '    </application>', 1)
+
     if 'android.intent.action.SEND' not in s:
         s = re.sub(
             r'(<activity[^>]*?android:name="\.MainActivity".*?</activity>)',
@@ -44,6 +57,19 @@ def patch_manifest():
                 '</activity>',
                 '''            <intent-filter>
                 <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="application/pdf" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.nfc.action.NDEF_DISCOVERED" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
@@ -71,6 +97,21 @@ def patch_gradle():
         print('gradle patched', f)
 
 
+def copy_res():
+    src = os.path.join('platform', 'android', 'res')
+    if not os.path.isdir(src):
+        return
+    for root, dirs, files in os.walk(src):
+        for f in files:
+            if not f.endswith(('.xml', '.png')):
+                continue
+            rel = os.path.relpath(root, src)
+            dest_dir = os.path.join('android', 'app', 'src', 'main', 'res', rel)
+            os.makedirs(dest_dir, exist_ok=True)
+            shutil.copy(os.path.join(root, f), os.path.join(dest_dir, f))
+            print('copied res', rel, f)
+
+
 def copy_kotlin():
     dest = os.path.join('android', 'app', 'src', 'main', 'kotlin',
                         'top', 'zhiyicy', 'zhiyi')
@@ -84,4 +125,5 @@ if __name__ == '__main__':
     patch_manifest()
     patch_gradle()
     copy_kotlin()
+    copy_res()
     print('android patch done')
