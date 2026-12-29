@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -798,11 +799,11 @@ class _CanvasPageState extends State<CanvasPage> {
         if (out.trim().isNotEmpty) prompt = out.trim();
       }
     } catch (_) {}
-    AiDraft.set(prompt);
+    AiDraft.set(prompt, boardId: widget.boardId);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: Text('提示词已填入 AI 工作台输入框；确认后由你发送')));
-    Navigator.of(context).maybePop();
+    context.go('/workbench');
   }
 
   Future<void> _merge() async {
