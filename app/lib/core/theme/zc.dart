@@ -17,7 +17,7 @@ class Zc {
   // 文字
   static const text = Color(0xFF1C2B31);
   static const text2 = Color(0xFF53686F);
-  static const text3 = Color(0xFF85969D);
+  static const text3 = Color(0xFF6A7D84);
 
   // 强调（低饱和青灰、薰衣草、淡金）
   static const accent = Color(0xFF3E7D8C);
