@@ -34,6 +34,7 @@ ThemeData buildZcTheme({bool minimal = false}) {
         fontSize: 19,
         fontWeight: FontWeight.w600,
         letterSpacing: 0.2,
+        shadows: [Shadow(color: Color(0x556F8BFF), blurRadius: 12)],
       ),
     ),
     textTheme: const TextTheme(
