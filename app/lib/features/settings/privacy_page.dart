@@ -62,6 +62,20 @@ class _PrivacyPageState extends State<PrivacyPage> {
                         settings.setMinimalTheme(v);
                       },
                     ),
+                    const Divider(color: Zc.line, height: 1),
+                    SwitchListTile(
+                      contentPadding:
+                          const EdgeInsets.symmetric(horizontal: 12),
+                      title: const Text('剪贴板监听（仅前台）',
+                          style: TextStyle(fontSize: 14)),
+                      subtitle: const Text(
+                          'App 在前台时，自动把复制的新文字收进收件箱；不会读取后台剪贴板',
+                          style: TextStyle(fontSize: 11, color: Zc.text2)),
+                      value: settings.clipboardWatch,
+                      onChanged: (v) {
+                        settings.setClipboardWatch(v);
+                      },
+                    ),
                   ],
                 ),
               ),
