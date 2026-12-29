@@ -144,7 +144,7 @@ class _PluginsPageState extends State<PluginsPage> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.04),
+                color: Zc.inputFill,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: Zc.line),
               ),
