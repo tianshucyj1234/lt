@@ -7,6 +7,7 @@ import '../../core/db/zy_db.dart';
 import '../../core/rule/rule_engine.dart';
 import '../../core/undo/undo_service.dart';
 import '../../core/theme/zc.dart';
+import '../../core/ui/exit_app.dart';
 import '../runs/run_history_page.dart';
 
 /// 工作流画布：查看节点与连线、双指缩放、拖动节点（位置保存）
@@ -65,13 +66,35 @@ class _WorkflowCanvasPageState extends State<WorkflowCanvasPage> {
     });
   }
 
+  void _fitAll() {
+    if (_pos.isEmpty || _viewSize.isEmpty) return;
+    var minX = double.infinity, minY = double.infinity;
+    var maxX = -double.infinity, maxY = -double.infinity;
+    for (final p in _pos.values) {
+      minX = math.min(minX, p.dx);
+      minY = math.min(minY, p.dy);
+      maxX = math.max(maxX, p.dx + 166);
+      maxY = math.max(maxY, p.dy + 68);
+    }
+    const pad = 48.0;
+    final sx = (_viewSize.width - pad * 2) / math.max(1, maxX - minX);
+    final sy = (_viewSize.height - pad * 2) / math.max(1, maxY - minY);
+    final ns = math.min(sx, sy).clamp(0.4, 2.0).toDouble();
+    final contentCenter = Offset((minX + maxX) / 2, (minY + maxY) / 2);
+    setState(() {
+      _scale = ns;
+      _offset = Offset(_viewSize.width / 2, _viewSize.height / 2) -
+          contentCenter * ns;
+    });
+  }
+
   String? _nodeAt(Offset canvas, double scale) {
     for (final e in _pos.entries) {
       final p = e.value;
       if (canvas.dx >= p.dx &&
           canvas.dx <= p.dx + 166 &&
           canvas.dy >= p.dy &&
-          canvas.dy <= p.dy + 64) {
+          canvas.dy <= p.dy + 68) {
         return e.key;
       }
     }
@@ -225,7 +248,7 @@ class _WorkflowCanvasPageState extends State<WorkflowCanvasPage> {
       backgroundColor: Zc.bg1,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => Padding(
+      builder: (ctx) => ZySheetClose(child: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -274,7 +297,7 @@ class _WorkflowCanvasPageState extends State<WorkflowCanvasPage> {
             ]),
           ],
         ),
-      ),
+      )),
     );
   }
 
@@ -792,7 +815,8 @@ class _WorkflowCanvasPageState extends State<WorkflowCanvasPage> {
                       _tool(Icons.auto_awesome_motion, '自动布局', _autoLayout),
                       _tool(Icons.zoom_in, '放大', () => _zoom(1.2)),
                       _tool(Icons.zoom_out, '缩小', () => _zoom(0.84)),
-                      _tool(Icons.fit_screen, '复位', _resetView),
+                      _tool(Icons.fit_screen, '适应画布', _fitAll),
+                      _tool(Icons.center_focus_strong, '复位', _resetView),
                       _tool(Icons.play_circle_outline, '试跑', _dryRunDialog),
                       const SizedBox(width: 6),
                       const Text('双指缩放 · 拖动节点即保存 · 点节点看配置',
