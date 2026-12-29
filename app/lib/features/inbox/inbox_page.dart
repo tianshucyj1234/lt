@@ -1,7 +1,17 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import '../../core/capture/capture_service.dart';
+import '../../core/pdf/pdf_service.dart';
+import '../../core/platform/platform_bridge.dart';
+import '../capture/voice_capture_sheet.dart';
 
 import '../../core/db/zy_db.dart';
+import '../../core/rule/rule_engine.dart';
+import '../chat/chat_page.dart';
+import '../search/command_palette_page.dart';
 import '../../core/theme/zc.dart';
 import '../../widgets/zc_widgets.dart';
 
@@ -12,14 +22,34 @@ class InboxPage extends StatefulWidget {
   State<InboxPage> createState() => _InboxPageState();
 }
 
-class _InboxPageState extends State<InboxPage> {
+class _InboxPageState extends State<InboxPage>
+    with WidgetsBindingObserver {
   List<Map<String, Object?>> _cards = const [];
   bool _loading = true;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    WidgetsBinding.instance.addObserver(this);
+    _syncThenLoad();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _syncThenLoad();
+  }
+
+  Future<void> _syncThenLoad() async {
+    try {
+      await CaptureService.syncPending();
+    } catch (_) {}
+    await _load();
   }
 
   Future<void> _load() async {
@@ -93,7 +123,10 @@ class _InboxPageState extends State<InboxPage> {
     final text = ctrl.text.trim();
     if (text.isEmpty) return;
     try {
-      await ZyDb.instance.captureText(text);
+      final evtId = await ZyDb.instance.captureText(text);
+      if (evtId != null) {
+        await RuleEngine.processEvent(evtId);
+      }
       await _load();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -105,13 +138,121 @@ class _InboxPageState extends State<InboxPage> {
     }
   }
 
-  void _guide(String name) {
+  Future<void> _voice() async {
+    final text = await showVoiceCapture(context);
+    if (text == null || text.trim().isEmpty) return;
+    try {
+      final id = await ZyDb.instance
+          .captureText(text.trim(), source: 'voice', title: '语音速记');
+      if (id != null) await RuleEngine.processEvent(id);
+      await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('已记录语音')));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('语音保存没成功，稍后再试')));
+    }
+  }
+
+  Future<void> _screenshot() async {
+    try {
+      final picker = ImagePicker();
+      final img = await picker.pickImage(source: ImageSource.gallery);
+      if (img == null) return;
+      final recognizer =
+          TextRecognizer(script: TextRecognitionScript.chinese);
+      final result =
+          await recognizer.processImage(InputImage.fromFilePath(img.path));
+      await recognizer.close();
+      final t = result.text.trim();
+      if (t.isEmpty) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('没识别出文字，换一张试试')));
+        return;
+      }
+      final id = await ZyDb.instance
+          .captureText(t, source: 'screenshot', title: '截图识别');
+      if (id != null) await RuleEngine.processEvent(id);
+      await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('已识别截图')));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('截图识别没成功，稍后再试')));
+    }
+  }
+
+  Future<void> _floating() async {
+    final st = await PlatformBridge.status();
+    if (st['overlay'] != true) {
+      await PlatformBridge.openOverlay();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('请先允许「显示在其他应用上层」，回来再点悬浮球')));
+      return;
+    }
+    final ok = await PlatformBridge.startFloating();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(ok
+            ? '悬浮球已开启（在别的应用里点它即可收录剪贴板）'
+            : '悬浮球没开启，检查权限')));
+  }
+
+  Future<void> _notif() async {
+    final st = await PlatformBridge.status();
+    if (st['notificationListener'] == true) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('通知监听已开启')));
+      return;
+    }
+    await PlatformBridge.openNotificationListener();
+  }
+
+  Future<void> _pdfClip() async {
+    try {
+      final res = await FilePicker.platform.pickFiles(
+          type: FileType.custom, allowedExtensions: ['pdf']);
+      final path = res?.files.single.path;
+      if (path == null || path.isEmpty) return;
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('正在解析 PDF…')));
+      final text = await PdfService.extractText(path);
+      if (text.trim().isEmpty) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('PDF 里没找到可读文字（可能是扫描件）')));
+        return;
+      }
+      final t = text.length > 6000 ? text.substring(0, 6000) : text;
+      final id = await ZyDb.instance
+          .captureText(t, source: 'pdf', title: 'PDF 剪藏');
+      if (id != null) await RuleEngine.processEvent(id);
+      await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('PDF 已剪藏')));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('PDF 解析没成功，稍后再试')));
+    }
+  }
+
+  void _shareGuide() {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('$name · 即将接入'),
+        title: const Text('分享到知忆'),
         content: const Text(
-            '这个入口需要系统授权与平台通道（下一批接入）。\n\n现在可以先用「记一条」手动收录，体验收件箱与记忆流程。'),
+            '在别的应用里选中文字 → 分享 → 知忆，内容会直接进入收件箱。\n\n若列表里没有「知忆」，先打开一次本应用再试。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
@@ -130,14 +271,26 @@ class _InboxPageState extends State<InboxPage> {
         title: const Text('收件箱'),
         actions: [
           IconButton(
+            tooltip: '问一句（可溯源）',
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => const ChatPage())),
+            icon: const Icon(Icons.forum_outlined, size: 20, color: Zc.text2),
+          ),
+          IconButton(
+            tooltip: '搜索 / 命令',
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => const CommandPalettePage())),
+            icon: const Icon(Icons.search, size: 20, color: Zc.text2),
+          ),
+          IconButton(
             tooltip: '刷新',
-            onPressed: _load,
+            onPressed: _syncThenLoad,
             icon: const Icon(Icons.refresh, size: 20, color: Zc.text2),
           ),
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: _load,
+        onRefresh: _syncThenLoad,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 100),
           children: [
@@ -158,14 +311,16 @@ class _InboxPageState extends State<InboxPage> {
                         icon: const Icon(Icons.add, size: 18),
                         label: const Text('记一条'),
                       ),
-                      _ghost('分享', Icons.ios_share_outlined),
-                      _ghost('悬浮球', Icons.bubble_chart_outlined),
-                      _ghost('通知监听', Icons.notifications_none),
-                      _ghost('语音', Icons.mic_none_outlined),
+                      _ghost('分享', Icons.ios_share_outlined, _shareGuide),
+                      _ghost('悬浮球', Icons.bubble_chart_outlined, _floating),
+                      _ghost('通知监听', Icons.notifications_none, _notif),
+                      _ghost('语音', Icons.mic_none_outlined, _voice),
+                      _ghost('截图', Icons.image_search_outlined, _screenshot),
+                      _ghost('PDF', Icons.picture_as_pdf_outlined, _pdfClip),
                     ],
                   ),
                   const SizedBox(height: 10),
-                  const Text('分享 / 悬浮球 / 通知监听 / 语音需要系统授权，下一批接入',
+                  const Text('分享 / 悬浮球 / 通知监听 / 语音 / 截图 需系统授权；首次使用会引导开启',
                       style: TextStyle(fontSize: 11, color: Zc.text3)),
                 ],
               ),
@@ -198,9 +353,9 @@ class _InboxPageState extends State<InboxPage> {
     );
   }
 
-  Widget _ghost(String label, IconData icon) {
+  Widget _ghost(String label, IconData icon, VoidCallback onTap) {
     return OutlinedButton.icon(
-      onPressed: () => _guide(label),
+      onPressed: onTap,
       style: OutlinedButton.styleFrom(
         foregroundColor: Zc.text2,
         side: const BorderSide(color: Zc.lineHi),
@@ -253,6 +408,21 @@ class _InboxPageState extends State<InboxPage> {
             Text(reason,
                 style: const TextStyle(fontSize: 11, color: Zc.warn)),
           ],
+          if ('${c['summary'] ?? ''}'.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                const Icon(Icons.check_circle_outline,
+                    size: 14, color: Zc.ok),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text('${c['summary']}',
+                      style: const TextStyle(
+                          fontSize: 12, color: Zc.ok, height: 1.5)),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -270,6 +440,12 @@ class _InboxPageState extends State<InboxPage> {
         return '截图';
       case 'voice':
         return '语音';
+      case 'webclip':
+        return '网页剪藏';
+      case 'pdf':
+        return 'PDF';
+      case 'sms':
+        return '短信';
       case 'manual':
         return '手动';
       default:
