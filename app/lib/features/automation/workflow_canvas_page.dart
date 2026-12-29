@@ -177,6 +177,65 @@ class _WorkflowCanvasPageState extends State<WorkflowCanvasPage> {
     );
   }
 
+  Future<void> _dryRunDialog() async {
+    final c = TextEditingController(text: '测试通知：您的验证码是 123456');
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('试跑（不落库）'),
+        content: TextField(
+          controller: c,
+          maxLines: 3,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: '输入一条测试文本'),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('开始试跑')),
+        ],
+      ),
+    );
+    if (go != true) return;
+    final trace = await RuleEngine.dryRun(widget.workflowId, c.text.trim());
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('试跑结果（未落库 / 未真正发送）'),
+        content: SizedBox(
+          width: double.maxFinite,
+          height: 320,
+          child: trace.isEmpty
+              ? const Center(
+                  child: Text('这条规则没有可执行节点，或起点为空',
+                      style: TextStyle(fontSize: 12, color: Zc.text3)))
+              : ListView(
+                  children: trace
+                      .map((t) => ListTile(
+                            dense: true,
+                            title: Text('${t['node'] ?? ''}  ·  ${t['type'] ?? ''}',
+                                style: const TextStyle(fontSize: 13)),
+                            subtitle: Text('→ ${t['next'] ?? ''}  ${t['status'] ?? ''}',
+                                style: const TextStyle(fontSize: 11)),
+                            trailing: Text('${t['duration_ms'] ?? 0}ms',
+                                style: const TextStyle(fontSize: 10.5, color: Zc.text3)),
+                          ))
+                      .toList(),
+                ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('关闭')),
+        ],
+      ),
+    );
+  }
+
   void _saveDag() {
     final dag = _dag;
     if (dag == null) return;
