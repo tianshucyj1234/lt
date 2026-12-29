@@ -353,9 +353,9 @@ class _MePageState extends State<MePage> {
             ),
           ),
           const SizedBox(height: 24),
-          const Center(
+          Center(
             child: Text('${AppSettings.instance.homeName} v0.1.0 · 本地优先',
-                style: TextStyle(fontSize: 11, color: Zc.text3)),
+                style: const TextStyle(fontSize: 11, color: Zc.text3)),
           ),
         ],
       ),
