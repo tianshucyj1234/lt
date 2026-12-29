@@ -32,10 +32,8 @@ class _BarsPainter extends CustomPainter {
     final w = (size.width - gap * (values.length - 1)) / values.length;
     for (var i = 0; i < values.length; i++) {
       final h = (values[i] / maxV) * (size.height - 6) + 4;
-      final rect = RRect.fromRectAndRadius(
-        Rect.fromLTWH(i * (w + gap), size.height - h, w, h),
-        const Radius.circular(3),
-      );
+      final r = Rect.fromLTWH(i * (w + gap), size.height - h, w, h);
+      final rect = RRect.fromRectAndRadius(r, const Radius.circular(3));
       canvas.drawRRect(
         rect,
         Paint()
@@ -43,7 +41,7 @@ class _BarsPainter extends CustomPainter {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [Zc.cyan, Zc.accent],
-          ).createShader(rect),
+          ).createShader(r),
       );
     }
   }
