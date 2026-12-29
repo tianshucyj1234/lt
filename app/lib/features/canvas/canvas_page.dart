@@ -1,8 +1,11 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 
 import '../../core/canvas/canvas_service.dart';
 import '../../core/provider/provider_service.dart';
@@ -24,8 +27,14 @@ class CanvasPage extends StatefulWidget {
 class _CanvasPageState extends State<CanvasPage> {
   List<Map<String, Object?>> _nodes = const [];
   List<Map<String, Object?>> _edges = const [];
+  List<Map<String, Object?>> _groups = const [];
   double _w = 1200;
   double _h = 900;
+  final GlobalKey _canvasKey = GlobalKey();
+  String? _linkFrom;
+  Offset? _linkEnd;
+  final List<Map<String, dynamic>> _undoStack = [];
+  final List<Map<String, dynamic>> _redoStack = [];
 
   static const _types = ['主题', '观点', '素材', '结论'];
 
@@ -38,6 +47,7 @@ class _CanvasPageState extends State<CanvasPage> {
   void _load() {
     final n = CanvasService.nodes(widget.boardId);
     final e = CanvasService.edges(widget.boardId);
+    final g = CanvasService.groups(widget.boardId);
     var w = 1200.0, h = 900.0;
     for (final x in n) {
       w = math.max(w, ((x['x'] as num?)?.toDouble() ?? 0) + 260);
@@ -47,6 +57,7 @@ class _CanvasPageState extends State<CanvasPage> {
     setState(() {
       _nodes = n.map((e) => Map<String, Object?>.from(e)).toList();
       _edges = e.map((e) => Map<String, Object?>.from(e)).toList();
+      _groups = g.map((e) => Map<String, Object?>.from(e)).toList();
       _w = w;
       _h = h;
     });
@@ -65,6 +76,148 @@ class _CanvasPageState extends State<CanvasPage> {
       default:
         return Zc.text3;
     }
+  }
+
+  void _snapshot() {
+    _undoStack.add(CanvasService.snapshot(widget.boardId));
+    if (_undoStack.length > 30) _undoStack.removeAt(0);
+    _redoStack.clear();
+  }
+
+  void _undo() {
+    if (_undoStack.isEmpty) return;
+    _redoStack.add(CanvasService.snapshot(widget.boardId));
+    CanvasService.restore(widget.boardId, _undoStack.removeLast());
+    _load();
+  }
+
+  void _redo() {
+    if (_redoStack.isEmpty) return;
+    _undoStack.add(CanvasService.snapshot(widget.boardId));
+    CanvasService.restore(widget.boardId, _redoStack.removeLast());
+    _load();
+  }
+
+  Future<void> _createGroup() async {
+    if (_nodes.length < 2) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('至少需要两个节点才能分组')));
+      return;
+    }
+    final nameC = TextEditingController(text: '分组 ${_groups.length + 1}');
+    final selected = <String>{};
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => AlertDialog(
+          title: const Text('新建分组'),
+          content: SizedBox(
+            width: double.maxFinite,
+            height: 380,
+            child: Column(
+              children: [
+                TextField(
+                    controller: nameC,
+                    decoration: const InputDecoration(hintText: '分组名')),
+                const SizedBox(height: 8),
+                Expanded(
+                  child: ListView(
+                    children: _nodes
+                        .map((n) => CheckboxListTile(
+                              dense: true,
+                              value: selected.contains('${n['id']}'),
+                              title: Text('${n['title']}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 13)),
+                              onChanged: (v) {
+                                setSheet(() {
+                                  if (v == true) {
+                                    selected.add('${n['id']}');
+                                  } else {
+                                    selected.remove('${n['id']}');
+                                  }
+                                });
+                              },
+                            ))
+                        .toList(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('取消')),
+            FilledButton(
+                onPressed: selected.isEmpty
+                    ? null
+                    : () => Navigator.pop(ctx, true),
+                child: const Text('创建')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    _snapshot();
+    final name = nameC.text.trim();
+    CanvasService.createGroup(
+        widget.boardId, name.isEmpty ? '分组' : name, selected.toList());
+    _load();
+  }
+
+  Future<void> _manageGroups() async {
+    if (_groups.isEmpty) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('还没有分组，先点「新建分组」')));
+      return;
+    }
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Zc.bg1,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) {
+          final gs = CanvasService.groups(widget.boardId);
+          return ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.all(16),
+            children: [
+              const Padding(
+                padding: EdgeInsets.only(bottom: 8),
+                child: Text('管理分组',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+              ),
+              if (gs.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 20),
+                  child: Text('还没有分组',
+                      style: TextStyle(fontSize: 12, color: Zc.text3)),
+                ),
+              for (final g in gs)
+                ListTile(
+                  dense: true,
+                  title: Text('${g['name']}',
+                      style: const TextStyle(fontSize: 13)),
+                  trailing: IconButton(
+                    tooltip: '删除分组',
+                    icon: const Icon(Icons.delete_outline,
+                        size: 18, color: Zc.danger),
+                    onPressed: () {
+                      _snapshot();
+                      CanvasService.deleteGroup('${g['id']}');
+                      setSheet(() {});
+                      _load();
+                    },
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
   }
 
   Future<void> _newNode() async {
@@ -116,6 +269,7 @@ class _CanvasPageState extends State<CanvasPage> {
       ),
     );
     if (ok != true || title.text.trim().isEmpty) return;
+    _snapshot();
     CanvasService.addNode(
       boardId: widget.boardId,
       type: type,
@@ -158,6 +312,7 @@ class _CanvasPageState extends State<CanvasPage> {
       ),
     );
     if (ok != true) return;
+    _snapshot();
     CanvasService.updateNode('${n['id']}',
         title: title.text.trim(), body: body.text.trim());
     _load();
@@ -220,6 +375,7 @@ class _CanvasPageState extends State<CanvasPage> {
       ),
     );
     if (ok != true) return;
+    _snapshot();
     CanvasService.addEdge(widget.boardId, '${n['id']}', target, rel: rel);
     _load();
   }
@@ -241,6 +397,7 @@ class _CanvasPageState extends State<CanvasPage> {
       ),
     );
     if (ok != true) return;
+    _snapshot();
     CanvasService.deleteNode('${n['id']}');
     _load();
   }
@@ -382,6 +539,7 @@ class _CanvasPageState extends State<CanvasPage> {
   }
 
   void _autoLayout() {
+    _snapshot();
     final nodes = List<Map<String, Object?>>.from(_nodes);
     for (var i = 0; i < nodes.length; i++) {
       final x = 40.0 + (i % 4) * 237.0;
@@ -421,17 +579,40 @@ class _CanvasPageState extends State<CanvasPage> {
       }
     }
     await Clipboard.setData(ClipboardData(text: b.toString()));
+    String? saved;
+    try {
+      final base = await getExternalStorageDirectory() ??
+          await getApplicationDocumentsDirectory();
+      final dir = Directory(p.join(base.path, 'zhiyi_canvas'));
+      await dir.create(recursive: true);
+      final f = File(p.join(dir.path,
+          'canvas_${DateTime.now().millisecondsSinceEpoch}.md'));
+      await f.writeAsString(b.toString());
+      saved = f.path;
+    } catch (_) {}
     if (!mounted) return;
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('大纲已复制'),
-        content: SizedBox(
-          height: 320,
-          child: SingleChildScrollView(
-            child: SelectableText(b.toString(),
-                style: const TextStyle(fontSize: 12, height: 1.6)),
-          ),
+        title: Text(saved == null ? '大纲已复制' : '大纲已复制并保存'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (saved != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text('文件：$saved',
+                    style: const TextStyle(fontSize: 11, color: Zc.text3)),
+              ),
+            SizedBox(
+              height: 300,
+              child: SingleChildScrollView(
+                child: SelectableText(b.toString(),
+                    style: const TextStyle(fontSize: 12, height: 1.6)),
+              ),
+            ),
+          ],
         ),
         actions: [
           TextButton(
@@ -478,6 +659,7 @@ class _CanvasPageState extends State<CanvasPage> {
                     tooltip: '删除关联',
                     icon: const Icon(Icons.link_off, size: 18, color: Zc.danger),
                     onPressed: () {
+                      _snapshot();
                       CanvasService.deleteEdge('${e['id']}');
                       setSheet(() {});
                       _load();
@@ -517,6 +699,7 @@ class _CanvasPageState extends State<CanvasPage> {
   }
 
   Future<void> _import() async {
+    _snapshot();
     final n = CanvasService.importFromMemories(widget.boardId);
     _load();
     if (!mounted) return;
@@ -582,6 +765,7 @@ class _CanvasPageState extends State<CanvasPage> {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('正在融合…')));
+    _snapshot();
     await CanvasService.mergeNodes(widget.boardId, selected.toList());
     _load();
   }
@@ -630,6 +814,208 @@ class _CanvasPageState extends State<CanvasPage> {
     );
   }
 
+  bool _hitNode(Offset pos) {
+    for (final n in _nodes) {
+      final x = (n['x'] as num?)?.toDouble() ?? 0;
+      final y = (n['y'] as num?)?.toDouble() ?? 0;
+      if (pos.dx >= x && pos.dx <= x + 190 && pos.dy >= y && pos.dy <= y + 110) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  String? _hitNodeId(Offset pos) {
+    for (final n in _nodes) {
+      final x = (n['x'] as num?)?.toDouble() ?? 0;
+      final y = (n['y'] as num?)?.toDouble() ?? 0;
+      if (pos.dx >= x && pos.dx <= x + 190 && pos.dy >= y && pos.dy <= y + 110) {
+        return '${n['id']}';
+      }
+    }
+    return null;
+  }
+
+  Offset _toCanvas(Offset global) {
+    final box = _canvasKey.currentContext?.findRenderObject();
+    if (box is RenderBox) return box.globalToLocal(global);
+    return global;
+  }
+
+  void _finishLink() {
+    final from = _linkFrom;
+    final end = _linkEnd;
+    final target = end == null ? null : _hitNodeId(end);
+    setState(() {
+      _linkFrom = null;
+      _linkEnd = null;
+    });
+    if (from != null && target != null && target != from) {
+      CanvasService.addEdge(widget.boardId, from, target, rel: '相关');
+      _load();
+    }
+  }
+
+  Widget _nodeWithHandle(Map n) {
+    final id = '${n['id']}';
+    return Positioned(
+      left: (n['x'] as num?)?.toDouble() ?? 0,
+      top: (n['y'] as num?)?.toDouble() ?? 0,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          GestureDetector(
+            onTap: () => _nodeSheet(n),
+            onPanStart: (_) => _snapshot(),
+            onPanUpdate: (d) {
+              setState(() {
+                n['x'] = ((n['x'] as num?)?.toDouble() ?? 0) + d.delta.dx;
+                n['y'] = ((n['y'] as num?)?.toDouble() ?? 0) + d.delta.dy;
+              });
+            },
+            onPanEnd: (_) {
+              CanvasService.updateNode(
+                '${n['id']}',
+                x: (n['x'] as num?)?.toDouble(),
+                y: (n['y'] as num?)?.toDouble(),
+              );
+            },
+            child: _nodeCard(n),
+          ),
+          Positioned(
+            right: 2,
+            top: 24,
+            child: GestureDetector(
+              onPanStart: (d) {
+                _snapshot();
+                setState(() {
+                  _linkFrom = id;
+                  _linkEnd = _toCanvas(d.globalPosition);
+                });
+              },
+              onPanUpdate: (d) {
+                if (!mounted) return;
+                setState(() => _linkEnd = _toCanvas(d.globalPosition));
+              },
+              onPanEnd: (_) => _finishLink(),
+              child: Container(
+                width: 18,
+                height: 18,
+                decoration: BoxDecoration(
+                  color: Zc.accent2,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                      color: Colors.white.withOpacity(0.8), width: 1.2),
+                ),
+                child: const Icon(Icons.add, size: 12, color: Colors.white),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _groupBoxes() {
+    final out = <Widget>[];
+    for (final g in _groups) {
+      final gid = '${g['id']}';
+      final members = _nodes.where((n) => '${n['group_id']}' == gid).toList();
+      if (members.isEmpty) continue;
+      var minX = 1e9, minY = 1e9, maxX = -1e9, maxY = -1e9;
+      for (final n in members) {
+        final x = (n['x'] as num?)?.toDouble() ?? 0;
+        final y = (n['y'] as num?)?.toDouble() ?? 0;
+        if (x < minX) minX = x;
+        if (y < minY) minY = y;
+        if (x > maxX) maxX = x;
+        if (y > maxY) maxY = y;
+      }
+      out.add(Positioned(
+        left: minX - 12,
+        top: minY - 30,
+        width: (maxX - minX) + 214,
+        height: (maxY - minY) + 150,
+        child: IgnorePointer(
+          child: Container(
+            decoration: BoxDecoration(
+              color: Zc.accent2.withOpacity(0.05),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: Zc.accent2.withOpacity(0.35)),
+            ),
+            padding: const EdgeInsets.all(6),
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Text('${g['name']}',
+                  style: const TextStyle(fontSize: 10.5, color: Zc.accent2)),
+            ),
+          ),
+        ),
+      ));
+    }
+    return out;
+  }
+
+  Widget _minimap(Map<String, Map<String, Object?>> map) {
+    if (_nodes.isEmpty) return const SizedBox.shrink();
+    return Positioned(
+      right: 10,
+      bottom: 10,
+      child: IgnorePointer(
+        child: Container(
+          width: 150,
+          height: 96,
+          decoration: BoxDecoration(
+            color: Colors.black.withOpacity(0.55),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: Zc.line),
+          ),
+          child: CustomPaint(painter: _MiniPainter(map, _w, _h)),
+        ),
+      ),
+    );
+  }
+
+  Widget _canvasView(Map<String, Map<String, Object?>> map) {
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: InteractiveViewer(
+            constrained: false,
+            minScale: 0.4,
+            maxScale: 2.0,
+            boundaryMargin: const EdgeInsets.all(240),
+            panEnabled: _linkFrom == null,
+            child: SizedBox(
+              key: _canvasKey,
+              width: _w,
+              height: _h,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  ..._groupBoxes(),
+                  Positioned.fill(
+                    child: CustomPaint(
+                      painter: _CanvasEdgePainter(map, _edges),
+                    ),
+                  ),
+                  if (_linkFrom != null && _linkEnd != null)
+                    Positioned.fill(
+                      child: CustomPaint(
+                        painter: _LinkPainter(_linkFrom!, map, _linkEnd!),
+                      ),
+                    ),
+                  for (final n in _nodes) _nodeWithHandle(n),
+                ],
+              ),
+            ),
+          ),
+        ),
+        _minimap(map),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final map = {for (final n in _nodes) '${n['id']}': n};
@@ -638,12 +1024,24 @@ class _CanvasPageState extends State<CanvasPage> {
       appBar: AppBar(
         title: Text(widget.boardName),
         actions: [
+          IconButton(
+            tooltip: '撤销',
+            onPressed: _undoStack.isEmpty ? null : _undo,
+            icon: const Icon(Icons.undo, size: 20, color: Zc.text2),
+          ),
+          IconButton(
+            tooltip: '重做',
+            onPressed: _redoStack.isEmpty ? null : _redo,
+            icon: const Icon(Icons.redo, size: 20, color: Zc.text2),
+          ),
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_horiz, color: Zc.text2),
             onSelected: (v) {
               if (v == 'import') _import();
               if (v == 'merge') _merge();
               if (v == 'layout') _autoLayout();
+              if (v == 'group') _createGroup();
+              if (v == 'groups') _manageGroups();
               if (v == 'export') _exportOutline();
               if (v == 'refresh') _load();
             },
@@ -651,7 +1049,9 @@ class _CanvasPageState extends State<CanvasPage> {
               PopupMenuItem(value: 'import', child: Text('从记忆导入（素材 + 主题）')),
               PopupMenuItem(value: 'merge', child: Text('融合选中节点')),
               PopupMenuItem(value: 'layout', child: Text('整理布局')),
-              PopupMenuItem(value: 'export', child: Text('导出大纲（Markdown）')),
+              PopupMenuItem(value: 'group', child: Text('新建分组')),
+              PopupMenuItem(value: 'groups', child: Text('管理分组')),
+              PopupMenuItem(value: 'export', child: Text('导出大纲（Markdown 文件）')),
               PopupMenuItem(value: 'refresh', child: Text('刷新')),
             ],
           ),
@@ -676,49 +1076,7 @@ class _CanvasPageState extends State<CanvasPage> {
                     title: '画布还是空的',
                     hint: '点「新节点」或右上角「从记忆导入」\n把主题、观点、素材放到画布上',
                   )
-                : InteractiveViewer(
-                    constrained: false,
-                    minScale: 0.4,
-                    maxScale: 2.0,
-                    boundaryMargin: const EdgeInsets.all(240),
-                    child: SizedBox(
-                      width: _w,
-                      height: _h,
-                      child: Stack(
-                        children: [
-                          Positioned.fill(
-                            child: CustomPaint(
-                              painter: _CanvasEdgePainter(map, _edges),
-                            ),
-                          ),
-                          for (final n in _nodes)
-                            Positioned(
-                              left: (n['x'] as num?)?.toDouble() ?? 0,
-                              top: (n['y'] as num?)?.toDouble() ?? 0,
-                              child: GestureDetector(
-                                onTap: () => _nodeSheet(n),
-                                onPanUpdate: (d) {
-                                  setState(() {
-                                    n['x'] = ((n['x'] as num?)?.toDouble() ?? 0) +
-                                        d.delta.dx;
-                                    n['y'] = ((n['y'] as num?)?.toDouble() ?? 0) +
-                                        d.delta.dy;
-                                  });
-                                },
-                                onPanEnd: (_) {
-                                  CanvasService.updateNode(
-                                    '${n['id']}',
-                                    x: (n['x'] as num?)?.toDouble(),
-                                    y: (n['y'] as num?)?.toDouble(),
-                                  );
-                                },
-                                child: _nodeCard(n),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
+                : _canvasView(map),
           ),
         ],
       ),
@@ -769,4 +1127,61 @@ class _CanvasEdgePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_CanvasEdgePainter old) => true;
+}
+
+
+class _LinkPainter extends CustomPainter {
+  final String from;
+  final Map<String, Map<String, Object?>> nodes;
+  final Offset end;
+
+  _LinkPainter(this.from, this.nodes, this.end);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final n = nodes[from];
+    if (n == null) return;
+    final a = Offset(
+        ((n['x'] as num?)?.toDouble() ?? 0) + 190,
+        ((n['y'] as num?)?.toDouble() ?? 0) + 40);
+    final paint = Paint()
+      ..color = Zc.cyan.withOpacity(0.8)
+      ..strokeWidth = 2
+      ..style = PaintingStyle.stroke;
+    canvas.drawLine(a, end, paint);
+    canvas.drawCircle(end, 4, Paint()..color = Zc.cyan);
+  }
+
+  @override
+  bool shouldRepaint(_LinkPainter old) =>
+      old.end != end || old.from != from;
+}
+
+class _MiniPainter extends CustomPainter {
+  final Map<String, Map<String, Object?>> nodes;
+  final double w;
+  final double h;
+
+  _MiniPainter(this.nodes, this.w, this.h);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final scale = math.min(size.width / w, size.height / h);
+    final ox = (size.width - w * scale) / 2;
+    final oy = (size.height - h * scale) / 2;
+    final p = Paint()..color = Zc.accent.withOpacity(0.55);
+    for (final n in nodes.values) {
+      final x = ((n['x'] as num?)?.toDouble() ?? 0) * scale + ox;
+      final y = ((n['y'] as num?)?.toDouble() ?? 0) * scale + oy;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+            Rect.fromLTWH(x, y, 190 * scale, 70 * scale),
+            const Radius.circular(2)),
+        p,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MiniPainter old) => true;
 }
