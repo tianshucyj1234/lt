@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../settings/app_settings.dart';
 import '../ui/galaxy_background.dart';
 import 'zc.dart';
 
@@ -31,7 +32,14 @@ ThemeData buildZcTheme({bool minimal = false}) {
       surfaceTintColor: Colors.transparent,
       foregroundColor: Zc.text,
       centerTitle: false,
-      systemOverlayStyle: SystemUiOverlayStyle.dark,
+      systemOverlayStyle: SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent,
+        statusBarIconBrightness: Brightness.dark,
+        statusBarBrightness: Brightness.light,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarDividerColor: Colors.transparent,
+        systemNavigationBarIconBrightness: Brightness.dark,
+      ),
       titleTextStyle: TextStyle(
         color: Zc.text,
         fontSize: 19,
@@ -122,6 +130,10 @@ class _ZyPageTransitionsBuilder extends PageTransitionsBuilder {
               ],
             ),
           );
+    if (AppSettings.instance.minimalTheme ||
+        (MediaQuery.maybeOf(context)?.disableAnimations ?? false)) {
+      return page;
+    }
     return SlideTransition(
       position: Tween<Offset>(
         begin: const Offset(0.045, 0),
