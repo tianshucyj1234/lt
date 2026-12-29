@@ -2,6 +2,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
+import '../settings/app_settings.dart';
 import '../theme/zc.dart';
 
 /// 全息玻璃面板：液态玻璃模糊（可选）+ 拉丝金属边 + 高光 + 低对比阴影
@@ -28,7 +29,10 @@ class HoloPanel extends StatelessWidget {
     final borderColor = highlight
         ? Zc.accent.withOpacity(0.45)
         : Colors.white.withOpacity(0.12);
-    final gradientColors = blur
+    final useBlur = blur &&
+        !AppSettings.instance.minimalTheme &&
+        !MediaQuery.of(context).disableAnimations;
+    final gradientColors = useBlur
         ? [
             Colors.white.withOpacity(0.14),
             Colors.white.withOpacity(0.05),
@@ -94,7 +98,7 @@ class HoloPanel extends StatelessWidget {
     );
 
     Widget panel;
-    if (blur) {
+    if (useBlur) {
       panel = Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(radius),
