@@ -19,7 +19,7 @@ class ZyNotificationListener : NotificationListenerService() {
             val db = openOrCreateDatabase("zy_notifs.db", MODE_PRIVATE, null)
             db.execSQL("CREATE TABLE IF NOT EXISTS notifs(id INTEGER PRIMARY KEY AUTOINCREMENT, app TEXT, title TEXT, text TEXT, ts INTEGER)")
             db.execSQL("INSERT INTO notifs(app,title,text,ts) VALUES(?,?,?,?)",
-                arrayOf(pkg, title, text, System.currentTimeMillis()))
+                arrayOf<Any>(pkg, title, text, System.currentTimeMillis()))
             db.execSQL("DELETE FROM notifs WHERE id NOT IN (SELECT id FROM notifs ORDER BY id DESC LIMIT 200)")
             db.close()
         } catch (_: Exception) {
