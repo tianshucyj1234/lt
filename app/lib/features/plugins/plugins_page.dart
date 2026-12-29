@@ -39,6 +39,20 @@ class _PluginsPageState extends State<PluginsPage> {
       final path = res?.files.single.path;
       if (path == null) return;
       if (!mounted) return;
+      final peek = await PluginService.peekZip(path);
+      if (peek == null) throw StateError('manifest 读取失败');
+      final perms = <String>[];
+      if (peek['permissions'] is List) {
+        for (final x in peek['permissions'] as List) {
+          perms.add('$x');
+        }
+      }
+      final allow = await _askPermissions(
+          '安装插件「${peek['name'] ?? ''}」 v${peek['version'] ?? ''}',
+          '插件会声明以下权限；安装后默认不启用，启用前还会再确认一次。',
+          perms);
+      if (allow != true) return;
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('正在校验插件包…')));
       final status = await PluginService.importZip(path);
@@ -195,10 +209,90 @@ class _PluginsPageState extends State<PluginsPage> {
                       ),
                       Switch(
                         value: p['enabled'] == 1,
-                        onChanged: (v) {
-                          PluginService.setEnabled('${p['plugin_key']}', v);
+                        onChanged: (v) async {
+                          if (!v) {
+                            PluginService.setEnabled('${p['plugin_key']}', false);
+                            _load();
+                            return;
+                          }
+                          final perms = <String>[];
+                          try {
+                            final l = jsonDecode('${p['permissions_json'] ?? '[]'}');
+                            if (l is List) {
+                              for (final x in l) {
+                                perms.add('$x');
+                              }
+                            }
+                          } catch (_) {}
+                          final ok = await _askPermissions(
+                              '启用插件「${p['name']}」',
+                              '启用后，它的模板规则会和内置规则一起运行；请确认权限。',
+                              perms);
+                          if (ok != true) return;
+                          PluginService.setEnabled('${p['plugin_key']}', true);
                           _load();
                         },
+                      ),
+                      IconButton(
+                        tooltip: '版本与回滚',
+                        onPressed: () async {
+                          final key = '${p['plugin_key']}';
+                          final vs = PluginService.versions(key);
+                          if (!mounted) return;
+                          await showModalBottomSheet<void>(
+                            context: context,
+                            backgroundColor: Zc.bg1,
+                            shape: const RoundedRectangleBorder(
+                                borderRadius: BorderRadius.vertical(
+                                    top: Radius.circular(24))),
+                            builder: (ctx) => ListView(
+                              shrinkWrap: true,
+                              padding: const EdgeInsets.all(16),
+                              children: [
+                               const Padding(
+                                  padding: EdgeInsets.only(bottom: 8),
+                                  child: Text('版本历史',
+                                      style: TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w600)),
+                                ),
+                                for (final v in vs)
+                                  ListTile(
+                                    dense: true,
+                                    title: Text('v${v['version']}',
+                                        style: const TextStyle(fontSize: 13)),
+                                    trailing: Text(
+                                        v['installed'] == 1 ? '当前' : '旧版',
+                                        style: const TextStyle(
+                                            fontSize: 11, color: Zc.text3)),
+                                  ),
+                                if (vs.length > 1)
+                                  FilledButton(
+                                    onPressed: () async {
+                                      try {
+                                        await PluginService.rollback(key);
+                                        if (ctx.mounted) Navigator.pop(ctx);
+                                        _load();
+                                        if (!mounted) return;
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(const SnackBar(
+                                                content: Text(
+                                                    '已回滚到上一版本，需重新启用')));
+                                      } catch (e) {
+                                        if (!mounted) return;
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(SnackBar(
+                                                content: Text(
+                                                    e is StateError ? e.message : '回滚失败')));
+                                      }
+                                    },
+                                    child: const Text('回滚到上一版本'),
+                                  ),
+                              ],
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.history, size: 18, color: Zc.text2),
                       ),
                       IconButton(
                         tooltip: '卸载',
