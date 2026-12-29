@@ -4,6 +4,7 @@ import 'core/capture/clipboard_watcher.dart';
 import 'core/router/app_router.dart';
 import 'core/repo/repo_service.dart';
 import 'core/settings/app_settings.dart';
+import 'core/theme/zc.dart';
 import 'core/theme/zc_theme.dart';
 
 class ZhiyiApp extends StatelessWidget {
@@ -20,7 +21,7 @@ class ZhiyiApp extends StatelessWidget {
       builder: (context, _) {
         return MaterialApp.router(
           key: ValueKey('zy-repo-${RepoService.instance.epoch}'),
-          title: '知忆',
+          title: AppSettings.instance.homeName,
           debugShowCheckedModeBanner: false,
           theme: buildZcTheme(minimal: AppSettings.instance.minimalTheme),
           routerConfig: appRouter,
@@ -29,9 +30,9 @@ class ZhiyiApp extends StatelessWidget {
             if (!dbReady) {
               return _StartupError(message: dbError ?? '本地存储暂时打不开');
             }
-            // 屏幕自适应：把系统字体缩放限制在 0.85~1.3，避免极端字号把布局撑坏
+            // 屏幕自适应：把系统字体缩放限制在 0.9~1.2，避免极端字号把布局撑坏
             final mq = MediaQuery.of(context);
-            final scaled = mq.textScaler.scale(1.0).clamp(0.85, 1.3).toDouble();
+            final scaled = mq.textScaler.scale(1.0).clamp(0.9, 1.2).toDouble();
             return _ClipboardHost(
               child: MediaQuery(
                 data: mq.copyWith(textScaler: TextScaler.linear(scaled)),
@@ -83,7 +84,7 @@ class _StartupError extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF05070D),
+      backgroundColor: Zc.bg0,
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(28),
@@ -91,12 +92,12 @@ class _StartupError extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               const Icon(Icons.shield_outlined,
-                  size: 42, color: Color(0x996F8BFF)),
+                  size: 42, color: Zc.accent),
               const SizedBox(height: 16),
               const Text('知忆',
                   style: TextStyle(fontSize: 24,
                       fontWeight: FontWeight.w700,
-                      color: Color(0xFFE8EDFF))),
+                      color: Zc.text)),
               const SizedBox(height: 10),
               const Text('本地存储暂时打不开，请重试或检查存储权限',
                   textAlign: TextAlign.center,
