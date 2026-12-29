@@ -74,6 +74,22 @@ class _CorePainter extends CustomPainter {
             .createShader(Rect.fromCircle(center: c, radius: size.width * 0.52)),
     );
 
+    // 椭圆轨道（透视）
+    for (var i = 0; i < 3; i++) {
+      canvas.save();
+      canvas.translate(c.dx, c.dy);
+      canvas.scale(1, 0.36);
+      canvas.drawCircle(
+        Offset.zero,
+        r * (2.0 + i * 0.32),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 0.8
+          ..color = Colors.white.withOpacity(0.045 + i * 0.012),
+      );
+      canvas.restore();
+    }
+
     // 双旋转环
     for (var i = 0; i < 2; i++) {
       final angle = t * math.pi * 2 * (i == 0 ? 1 : -0.6) + i * 1.3;
@@ -93,6 +109,23 @@ class _CorePainter extends CustomPainter {
           ..color = Colors.white.withOpacity(i == 0 ? 0.22 : 0.12),
       );
       canvas.restore();
+    }
+
+    // 轨道粒子
+    for (var i = 0; i < 8; i++) {
+      final ang = t * math.pi * 2 * (i.isEven ? 1 : -0.55) + i * 0.78;
+      final rr = r * (2.1 + (i % 3) * 0.28);
+      final p = c + Offset(math.cos(ang) * rr, math.sin(ang) * rr * 0.36);
+      canvas.drawCircle(
+        p,
+        1.5,
+        Paint()
+          ..color = (i.isEven
+                  ? const Color(0xFF56E1FF)
+                  : const Color(0xFF9B7BFF))
+              .withOpacity(0.65)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.4),
+      );
     }
 
     // 核心（径向渐变 + 呼吸）
