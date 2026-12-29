@@ -28,12 +28,26 @@ class _BarsPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (values.isEmpty) return;
     final maxV = math.max(1, values.reduce(math.max));
+    final grid = Paint()
+      ..color = Colors.white.withOpacity(0.045)
+      ..strokeWidth = 0.5;
+    for (var i = 1; i <= 3; i++) {
+      final y = size.height * i / 4;
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
+    }
     final gap = 5.0;
     final w = (size.width - gap * (values.length - 1)) / values.length;
     for (var i = 0; i < values.length; i++) {
       final h = (values[i] / maxV) * (size.height - 6) + 4;
       final r = Rect.fromLTWH(i * (w + gap), size.height - h, w, h);
       final rect = RRect.fromRectAndRadius(r, const Radius.circular(3));
+      // 光晕
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(r.inflate(1.5), const Radius.circular(4)),
+        Paint()
+          ..color = Zc.cyan.withOpacity(0.16)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
+      );
       canvas.drawRRect(
         rect,
         Paint()
@@ -100,6 +114,18 @@ class _RingPainter extends CustomPainter {
         ..shader = const SweepGradient(
           colors: [Zc.accent, Zc.cyan, Zc.accent2],
         ).createShader(Rect.fromCircle(center: c, radius: r)),
+    );
+    // 环形光晕
+    canvas.drawArc(
+      Rect.fromCircle(center: c, radius: r),
+      -math.pi / 2,
+      math.pi * 2 * v,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 10
+        ..color = Zc.accent.withOpacity(0.12)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
     );
   }
 
