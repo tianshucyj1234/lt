@@ -6,6 +6,7 @@ import '../db/zy_db.dart';
 import '../event/zy_event.dart';
 import '../diagnosis/diagnosis_service.dart';
 import '../memory/memory_service.dart';
+import '../platform/shizuku_bridge.dart';
 import '../platform/platform_bridge.dart';
 import '../provider/provider_service.dart';
 import 'package:http/http.dart' as http;
@@ -383,6 +384,55 @@ class RuleEngine {
             ctx['${node['as'] ?? 'script'}'] = out;
             if (out.trim().isNotEmpty) produced = true;
             next = node['next'] as String?;
+            break;
+          }
+          case 'shizuku': {
+            final command = _interp('${node['command'] ?? ''}', ctx);
+            final asKey = '${node['as'] ?? 'shizuku_out'}';
+            if (command.trim().isEmpty) {
+              next = '${node['onError'] ?? node['next'] ?? ''}';
+              break;
+            }
+            if (dryRun) {
+              ctx[asKey] = '（试跑：未执行 Shizuku 命令）';
+              produced = true;
+              next = node['next'] as String?;
+              break;
+            }
+            final out = await ShizukuBridge.run(command);
+            if (out == null) {
+              ctx['__shizuku_error'] = 'Shizuku 未安装/未运行/未授权';
+              next = '${node['onError'] ?? node['next'] ?? ''}';
+            } else {
+              ctx[asKey] = out;
+              ctx['shizuku_out'] = out;
+              produced = true;
+              next = node['next'] as String?;
+            }
+            break;
+          }
+          case 'autoFill': {
+            final text = _interp('${node['text'] ?? ''}', ctx);
+            if (dryRun) {
+              produced = true;
+              next = node['next'] as String?;
+              break;
+            }
+            if (text.trim().isEmpty) {
+              next = '${node['onError'] ?? node['next'] ?? ''}';
+              break;
+            }
+            final quoted =
+                "'" + text.replaceAll("'", "'\\''").replaceAll(' ', '%s') + "'";
+            final out = await ShizukuBridge.run('input text $quoted');
+            if (out == null) {
+              ctx['__autofill_error'] = 'Shizuku 未安装/未运行/未授权';
+              next = '${node['onError'] ?? node['next'] ?? ''}';
+            } else {
+              ctx['autofill_out'] = out;
+              produced = true;
+              next = node['next'] as String?;
+            }
             break;
           }
           case 'confirm':
