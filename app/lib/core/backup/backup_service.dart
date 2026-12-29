@@ -1,8 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:path/path.dart' as p;
+import 'package:cryptography/cryptography.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../db/zy_db.dart';
 
@@ -54,6 +57,75 @@ class BackupService {
       'ts': DateTime.now().millisecondsSinceEpoch,
       'tables': data,
     });
+  }
+
+  static String _b64(List<int> b) => base64Encode(b);
+
+  static Future<String> exportEncryptedJson(String pass) async {
+    final plain = await exportJsonString();
+    final rand = Random.secure();
+    final salt = List<int>.generate(16, (_) => rand.nextInt(256));
+    final pbkdf2 =
+        Pbkdf2(macAlgorithm: Hmac.sha256(), iterations: 120000, bits: 256);
+    final key = await pbkdf2.deriveKeyFromPassword(password: pass, nonce: salt);
+    final box = await AesGcm.with256bits()
+        .encrypt(utf8.encode(plain), secretKey: key);
+    return jsonEncode({
+      'app': 'zhiyi',
+      'format': 'enc-v1',
+      'ts': DateTime.now().millisecondsSinceEpoch,
+      'salt': _b64(salt),
+      'nonce': _b64(box.nonce),
+      'mac': _b64(box.mac.bytes),
+      'data': _b64(box.cipherText),
+    });
+  }
+
+  static bool isEncrypted(String raw) {
+    try {
+      final m = jsonDecode(raw);
+      return m is Map && '${m['format']}' == 'enc-v1';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<void> importEncryptedJson(String raw, String pass) async {
+    final m = jsonDecode(raw);
+    if (m is! Map || '${m['format']}' != 'enc-v1') {
+      throw StateError('不是加密备份');
+    }
+    final salt = base64Decode('${m['salt']}');
+    final nonce = base64Decode('${m['nonce']}');
+    final mac = base64Decode('${m['mac']}');
+    final data = base64Decode('${m['data']}');
+    final pbkdf2 =
+        Pbkdf2(macAlgorithm: Hmac.sha256(), iterations: 120000, bits: 256);
+    final key = await pbkdf2.deriveKeyFromPassword(password: pass, nonce: salt);
+    final clear = await AesGcm.with256bits().decrypt(
+      SecretBox(data, nonce: nonce, mac: Mac(mac)),
+      secretKey: key,
+    );
+    await importJsonString(utf8.decode(clear));
+  }
+
+  static Future<File> saveLocal(String name, String content) async {
+    final f = File(p.join((await _dir()).path, name));
+    await f.writeAsString(content);
+    return f;
+  }
+
+  /// 每天早上第一次打开应用时自动备份（若用户开启）
+  static Future<void> maybeAutoBackup() async {
+    try {
+      final sp = await SharedPreferences.getInstance();
+      if (sp.getBool('zy_auto_backup') != true) return;
+      final last = sp.getInt('zy_last_auto_backup') ?? 0;
+      final now = DateTime.now().millisecondsSinceEpoch;
+      if (now - last < const Duration(hours: 24).inMilliseconds) return;
+      await export();
+      await sp.setInt('zy_last_auto_backup', now);
+    } catch (_) {}
   }
 
   static Future<File> export() async {
