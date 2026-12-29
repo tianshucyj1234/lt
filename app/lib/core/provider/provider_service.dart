@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -129,21 +130,28 @@ class ProviderService {
     return b;
   }
 
-  /// 测试连接：GET {base}/models
+  /// 测试连接
   static Future<String> test(ProviderInfo p) async {
     final key = await _apiKey(p.id);
     final uri = Uri.tryParse('${_normalize(p.baseUrl)}/models');
     if (uri == null || !uri.hasScheme) {
       return '地址不对：请填写完整的 http(s) 地址';
     }
-    try {
-      final resp = await http.get(uri, headers: {
+    final headers = <String, String>{
+      'Content-Type': 'application/json',
+      if (p.adapter == 'anthropic') ...{
+        'x-api-key': key,
+        'anthropic-version': '2023-06-01'
+      } else if (p.adapter == 'gemini') ...{
+        'x-goog-api-key': key
+      } else
         'Authorization': 'Bearer $key',
-        'Content-Type': 'application/json',
-      }).timeout(const Duration(seconds: 15));
-      if (resp.statusCode >= 200 && resp.statusCode < 300) {
-        return '连接成功';
-      }
+    };
+    try {
+      final resp = await http
+          .get(uri, headers: headers)
+          .timeout(const Duration(seconds: 15));
+      if (resp.statusCode >= 200 && resp.statusCode < 300) return '连接成功';
       if (resp.statusCode == 401 || resp.statusCode == 403) {
         return '密钥不对或没有权限';
       }
@@ -153,7 +161,23 @@ class ProviderService {
     }
   }
 
-  /// 对话（OpenAI 兼容）：返回助手文本
+  static double _pricePer1k(String model) {
+    final m = model.toLowerCase();
+    if (m.contains('deepseek')) return 0.002;
+    if (m.contains('gpt-4o-mini')) return 0.0008;
+    if (m.contains('qwen')) return 0.001;
+    if (m.contains('claude')) return 0.02;
+    if (m.contains('gemini')) return 0.001;
+    if (m.contains('gpt-4o')) return 0.01;
+    return 0.0;
+  }
+
+  static String _detail(int inTok, int outTok, String model) {
+    if (inTok + outTok == 0) return '';
+    final cost = (inTok + outTok) * _pricePer1k(model) / 1000.0;
+    return 'tokens in=$inTok out=$outTok · 参考费用≈¥${cost.toStringAsFixed(5)}（以官方账单为准）';
+  }
+
   static Future<String> chat({
     required String providerId,
     required String prompt,
@@ -172,7 +196,31 @@ class ProviderService {
     final row = rows.first;
     final base = _normalize('${row['base_url'] ?? ''}');
     final model = '${row['model'] ?? ''}';
+    final adapter = '${row['adapter'] ?? 'openai'}';
     final key = await _apiKey(providerId);
+    final started = DateTime.now().millisecondsSinceEpoch;
+    final digest = sha256.convert(utf8.encode(prompt)).toString();
+    try {
+      _ChatOut out;
+      if (adapter == 'anthropic') {
+        out = await _chatAnthropic(base, model, key, prompt, system);
+      } else if (adapter == 'gemini') {
+        out = await _chatGemini(base, model, key, prompt, system);
+      } else {
+        out = await _chatOpenAi(base, model, key, prompt, system);
+      }
+      _audit(model, digest, started, 'ok',
+          _detail(out.inTok, out.outTok, model));
+      return out.text;
+    } catch (e) {
+      _audit(model, digest, started, 'failed',
+          e is StateError ? e.message : '$e');
+      rethrow;
+    }
+  }
+
+  static Future<_ChatOut> _chatOpenAi(String base, String model, String key,
+      String prompt, String? system) async {
     final uri = Uri.tryParse('$base/chat/completions');
     if (uri == null) throw StateError('模型地址不对');
     final messages = <Map<String, String>>[
@@ -180,41 +228,222 @@ class ProviderService {
         {'role': 'system', 'content': system},
       {'role': 'user', 'content': prompt},
     ];
-    final started = DateTime.now().millisecondsSinceEpoch;
-    final digest = sha256.convert(utf8.encode(prompt)).toString();
-    try {
-      final resp = await http
-          .post(uri,
-              headers: {
-                'Authorization': 'Bearer $key',
-                'Content-Type': 'application/json',
-              },
-              body: jsonEncode({
-                'model': model,
-                'messages': messages,
-                'temperature': 0.3,
-                'stream': false,
-              }))
-          .timeout(const Duration(seconds: 60));
-      if (resp.statusCode < 200 || resp.statusCode >= 300) {
-        _audit(model, digest, started, 'failed', 'HTTP ${resp.statusCode}');
-        throw StateError('模型返回 ${resp.statusCode}');
+    final resp = await http
+        .post(uri,
+            headers: {
+              'Authorization': 'Bearer $key',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({
+              'model': model,
+              'messages': messages,
+              'temperature': 0.3,
+              'stream': false,
+            }))
+        .timeout(const Duration(seconds: 60));
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      throw StateError('模型返回 ${resp.statusCode}');
+    }
+    final data = jsonDecode(utf8.decode(resp.bodyBytes));
+    if (data is Map &&
+        data['choices'] is List &&
+        (data['choices'] as List).isNotEmpty) {
+      final c = (data['choices'] as List).first;
+      if (c is Map && c['message'] is Map) {
+        final usage = data['usage'];
+        final inTok = usage is Map
+            ? ((usage['prompt_tokens'] as num?)?.toInt() ?? 0)
+            : 0;
+        final outTok = usage is Map
+            ? ((usage['completion_tokens'] as num?)?.toInt() ?? 0)
+            : 0;
+        return _ChatOut(
+            '${(c['message'] as Map)['content'] ?? ''}'.trim(), inTok, outTok);
       }
-      final data = jsonDecode(utf8.decode(resp.bodyBytes));
-      if (data is Map && data['choices'] is List && (data['choices'] as List).isNotEmpty) {
-        final c = (data['choices'] as List).first;
-        if (c is Map && c['message'] is Map) {
-          _audit(model, digest, started, 'ok', null);
-          return '${(c['message'] as Map)['content'] ?? ''}'.trim();
+    }
+    throw StateError('模型返回格式不认识');
+  }
+
+  static Future<_ChatOut> _chatAnthropic(String base, String model, String key,
+      String prompt, String? system) async {
+    final uri = Uri.tryParse('$base/messages');
+    if (uri == null) throw StateError('模型地址不对');
+    final resp = await http
+        .post(uri,
+            headers: {
+              'x-api-key': key,
+              'anthropic-version': '2023-06-01',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({
+              'model': model,
+              'max_tokens': 1024,
+              'messages': [
+                {'role': 'user', 'content': prompt}
+              ],
+              if (system != null && system.isNotEmpty) 'system': system,
+            }))
+        .timeout(const Duration(seconds: 60));
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      throw StateError('模型返回 ${resp.statusCode}');
+    }
+    final data = jsonDecode(utf8.decode(resp.bodyBytes));
+    if (data is Map && data['content'] is List) {
+      final text = (data['content'] as List)
+          .whereType<Map>()
+          .where((e) => '${e['type']}' == 'text')
+          .map((e) => '${e['text'] ?? ''}')
+          .join('');
+      final usage = data['usage'];
+      final inTok = usage is Map
+          ? ((usage['input_tokens'] as num?)?.toInt() ?? 0)
+          : 0;
+      final outTok = usage is Map
+          ? ((usage['output_tokens'] as num?)?.toInt() ?? 0)
+          : 0;
+      return _ChatOut(text.trim(), inTok, outTok);
+    }
+    throw StateError('模型返回格式不认识');
+  }
+
+  static Future<_ChatOut> _chatGemini(String base, String model, String key,
+      String prompt, String? system) async {
+    final uri = Uri.tryParse('$base/models/$model:generateContent');
+    if (uri == null) throw StateError('模型地址不对');
+    final resp = await http
+        .post(uri,
+            headers: {
+              'x-goog-api-key': key,
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({
+              'contents': [
+                {
+                  'role': 'user',
+                  'parts': [
+                    {'text': prompt}
+                  ]
+                }
+              ],
+              if (system != null && system.isNotEmpty)
+                'systemInstruction': {
+                  'parts': [
+                    {'text': system}
+                  ]
+                },
+            }))
+        .timeout(const Duration(seconds: 60));
+    if (resp.statusCode < 200 || resp.statusCode >= 300) {
+      throw StateError('模型返回 ${resp.statusCode}');
+    }
+    final data = jsonDecode(utf8.decode(resp.bodyBytes));
+    if (data is Map && data['candidates'] is List) {
+      final cands = data['candidates'] as List;
+      if (cands.isNotEmpty && cands.first is Map) {
+        final content = (cands.first as Map)['content'];
+        if (content is Map && content['parts'] is List) {
+          final text = (content['parts'] as List)
+              .whereType<Map>()
+              .map((e) => '${e['text'] ?? ''}')
+              .join('');
+          final usage = data['usageMetadata'];
+          final inTok = usage is Map
+              ? ((usage['promptTokenCount'] as num?)?.toInt() ?? 0)
+              : 0;
+          final outTok = usage is Map
+              ? ((usage['candidatesTokenCount'] as num?)?.toInt() ?? 0)
+              : 0;
+          return _ChatOut(text.trim(), inTok, outTok);
         }
       }
-      _audit(model, digest, started, 'failed', '返回格式不认识');
-      throw StateError('模型返回格式不认识');
-    } catch (e) {
-      if (e is! StateError) {
-        _audit(model, digest, started, 'failed', '$e');
+    }
+    throw StateError('模型返回格式不认识');
+  }
+
+  /// 流式输出：OpenAI 兼容走 SSE；其他适配器退化为一次性返回
+  static Stream<String> chatStream({
+    required String providerId,
+    required String prompt,
+    String? system,
+  }) async* {
+    if (AppSettings.instance.localOnly) {
+      throw StateError('已开启仅本地模式，云端模型被禁止');
+    }
+    final db = ZyDb.instance;
+    final raw = db.raw;
+    if (raw == null) throw StateError('数据库未就绪');
+    final rows = raw.select(
+        'SELECT * FROM providers WHERE id = ? AND repo_id = ? LIMIT 1',
+        [providerId, db.repoId]);
+    if (rows.isEmpty) throw StateError('模型不存在');
+    final row = rows.first;
+    final adapter = '${row['adapter'] ?? 'openai'}';
+    if (adapter != 'openai') {
+      yield await chat(providerId: providerId, prompt: prompt, system: system);
+      return;
+    }
+    final base = _normalize('${row['base_url'] ?? ''}');
+    final model = '${row['model'] ?? ''}';
+    final key = await _apiKey(providerId);
+    final uri = Uri.tryParse('$base/chat/completions');
+    if (uri == null) throw StateError('模型地址不对');
+    final started = DateTime.now().millisecondsSinceEpoch;
+    final digest = sha256.convert(utf8.encode(prompt)).toString();
+    final client = http.Client();
+    var ok = false;
+    try {
+      final request = http.Request('POST', uri)
+        ..headers.addAll({
+          'Authorization': 'Bearer $key',
+          'Content-Type': 'application/json',
+          'Accept': 'text/event-stream',
+        })
+        ..body = jsonEncode({
+          'model': model,
+          'messages': [
+            if (system != null && system.isNotEmpty)
+              {'role': 'system', 'content': system},
+            {'role': 'user', 'content': prompt},
+          ],
+          'temperature': 0.3,
+          'stream': true,
+        });
+      final resp =
+          await client.send(request).timeout(const Duration(seconds: 60));
+      if (resp.statusCode < 200 || resp.statusCode >= 300) {
+        throw StateError('模型返回 ${resp.statusCode}');
       }
-      rethrow;
+      final lines =
+          resp.stream.transform(utf8.decoder).transform(const LineSplitter());
+      await for (final line in lines) {
+        final t = line.trim();
+        if (!t.startsWith('data:')) continue;
+        final d = t.substring(5).trim();
+        if (d == '[DONE]') break;
+        try {
+          final m = jsonDecode(d);
+          final choices = m is Map ? m['choices'] : null;
+          if (choices is List && choices.isNotEmpty) {
+            final delta = (choices.first as Map)['delta'];
+            if (delta is Map) {
+              final c = '${delta['content'] ?? ''}';
+              if (c.isNotEmpty) yield c;
+            }
+          }
+        } catch (_) {}
+      }
+      ok = true;
+    } finally {
+      client.close();
+      _audit(model, digest, started, ok ? 'ok' : 'failed',
+          ok ? 'stream' : 'stream failed');
     }
   }
+}
+
+class _ChatOut {
+  final String text;
+  final int inTok;
+  final int outTok;
+  const _ChatOut(this.text, this.inTok, this.outTok);
 }
