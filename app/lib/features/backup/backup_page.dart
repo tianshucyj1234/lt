@@ -118,6 +118,7 @@ class _BackupPageState extends State<BackupPage> {
     final url = TextEditingController(text: c['url']);
     final user = TextEditingController(text: c['user']);
     final pass = TextEditingController(text: c['pass']);
+    final enc = TextEditingController(text: await WebDavService.encPass());
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -136,6 +137,11 @@ class _BackupPageState extends State<BackupPage> {
               TextField(controller: pass,
                   obscureText: true,
                   decoration: const InputDecoration(hintText: '密码（仅存本机）')),
+              const SizedBox(height: 10),
+              TextField(controller: enc,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                      hintText: '备份加密口令（留空 = 不加密上传）')),
             ],
           ),
         ),
@@ -150,33 +156,72 @@ class _BackupPageState extends State<BackupPage> {
       ),
     );
     if (ok != true) return;
-    await WebDavService.save(url: url.text, user: user.text, pass: pass.text);
+    await WebDavService.save(
+        url: url.text, user: user.text, pass: pass.text, encPass: enc.text);
     _loadWebdav();
+  }
+
+  Future<String> _webdavContent() async {
+    final ep = await WebDavService.encPass();
+    return ep.isEmpty
+        ? BackupService.exportJsonString()
+        : BackupService.exportEncryptedJson(ep);
   }
 
   Future<void> _webdavUpload() async {
     try {
-      final content = await BackupService.exportJsonString();
+      var content = await _webdavContent();
       var r = await WebDavService.upload(content);
       if (!r.ok && r.data == 'conflict') {
         if (!mounted) return;
-        final ok = await showDialog<bool>(
+        final choice = await showDialog<String>(
           context: context,
           builder: (ctx) => AlertDialog(
             title: const Text('云端备份更新'),
-            content: const Text('云端有比上次同步更新的备份。继续上传会覆盖云端，确定吗？'),
+            content: const Text(
+                '云端有比上次同步更新的备份。可以合并（保留双方数据）或用本地覆盖云端。'),
             actions: [
               TextButton(
-                  onPressed: () => Navigator.pop(ctx, false),
+                  onPressed: () => Navigator.pop(ctx, null),
                   child: const Text('取消')),
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx, 'merge'),
+                  child: const Text('合并后上传')),
               FilledButton(
-                  onPressed: () => Navigator.pop(ctx, true),
+                  onPressed: () => Navigator.pop(ctx, 'overwrite'),
                   child: const Text('覆盖上传')),
             ],
           ),
         );
-        if (ok != true) return;
-        r = await WebDavService.upload(content, force: true);
+        if (choice == 'overwrite') {
+          r = await WebDavService.upload(content, force: true);
+        } else if (choice == 'merge') {
+          final remote = await WebDavService.download();
+          if (!remote.ok || remote.data == null) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                  content: Text(remote.error ?? '下载云端备份失败')));
+            }
+            return;
+          }
+          var remoteRaw = remote.data!;
+          if (BackupService.isEncrypted(remoteRaw)) {
+            final ep = await WebDavService.encPass();
+            if (ep.isEmpty) {
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                    content: Text('云端是加密备份，请先在 WebDAV 配置里保存加密口令')));
+              }
+              return;
+            }
+            remoteRaw = await BackupService.decryptEncryptedJson(remoteRaw, ep);
+          }
+          await BackupService.mergeJsonString(remoteRaw);
+          content = await _webdavContent();
+          r = await WebDavService.upload(content, force: true);
+        } else {
+          return;
+        }
       }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -316,6 +361,50 @@ class _BackupPageState extends State<BackupPage> {
     final path = res?.files.single.path;
     if (path == null) return;
     await _restore(File(path));
+  }
+
+  Future<void> _drill(File f) async {
+    try {
+      var raw = await f.readAsString();
+      if (BackupService.isEncrypted(raw)) {
+        final pass = await _askPass('输入解密口令（恢复演练）');
+        if (pass == null) return;
+        raw = await BackupService.decryptEncryptedJson(raw, pass);
+      }
+      final p = BackupService.preview(raw);
+      final counts = (p['tables'] as Map).entries
+          .map((e) => '${e.key}: ${e.value}')
+          .join('\n');
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('恢复演练结果（未写库）'),
+          content: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('备份结构有效，可恢复。表行数：',
+                    style: TextStyle(fontSize: 12.5)),
+                const SizedBox(height: 8),
+                SelectableText(counts,
+                    style: const TextStyle(fontSize: 11.5, height: 1.6)),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('关闭')),
+          ],
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('演练失败：备份格式不对或口令错误')));
+    }
   }
 
   Future<void> _restore(File f) async {
@@ -572,6 +661,11 @@ class _BackupPageState extends State<BackupPage> {
                                     ),
                                   ],
                                 ),
+                              ),
+                              TextButton(
+                                onPressed: () => _drill(f),
+                                child: const Text('演练',
+                                    style: TextStyle(fontSize: 12.5)),
                               ),
                               TextButton(
                                 onPressed: () => _restore(f),
