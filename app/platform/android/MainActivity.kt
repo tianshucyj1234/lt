@@ -1,6 +1,10 @@
 package top.zhiyicy.zhiyi
 
 import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
@@ -57,6 +61,12 @@ class MainActivity : FlutterActivity() {
                 "openOverlay" -> {
                     startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                         Uri.parse("package:$packageName")))
+                    result.success(true)
+                }
+                "notify" -> {
+                    notifyLocal(
+                        call.argument<String>("title") ?: "知忆",
+                        call.argument<String>("body") ?: "")
                     result.success(true)
                 }
                 "pendingShares" -> result.success(pendingStrings("zy_shares"))
@@ -355,6 +365,33 @@ class MainActivity : FlutterActivity() {
             ))
         }
         return out
+    }
+
+    private fun notifyLocal(title: String, body: String) {
+        try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val id = "zy_alerts"
+            val builder: Notification.Builder
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                if (nm.getNotificationChannel(id) == null) {
+                    nm.createNotificationChannel(
+                        NotificationChannel(id, "知忆提醒", NotificationManager.IMPORTANCE_DEFAULT))
+                }
+                builder = Notification.Builder(this, id)
+            } else {
+                builder = Notification.Builder(this)
+            }
+            val pi = PendingIntent.getActivity(
+                this, 1, Intent(this, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            builder.setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setAutoCancel(true)
+                .setContentIntent(pi)
+            nm.notify((System.currentTimeMillis() % 100000).toInt(), builder.build())
+        } catch (_: Exception) {
+        }
     }
 
     private fun notifListenerEnabled(): Boolean {
