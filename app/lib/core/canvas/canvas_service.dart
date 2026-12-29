@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../db/zy_db.dart';
 import '../provider/provider_service.dart';
 
@@ -40,6 +42,49 @@ class CanvasService {
     } catch (_) {
       return const [];
     }
+  }
+
+  /// 对话→画布：把一轮问答写进画布（提问→回答，并与上一轮延续相连）
+  static Future<void> syncChatTurn({
+    required String question,
+    required String answer,
+    List<Map<String, Object?>> sources = const [],
+    String? boardId,
+  }) async {
+    if (answer.trim().isEmpty) return;
+    try {
+      var board = boardId ?? ensureAiBoard();
+      if (boardId != null &&
+          !boards().any((b) => '${b['id']}' == boardId)) {
+        board = ensureAiBoard();
+      }
+      final sp = await SharedPreferences.getInstance();
+      final last = sp.getString('zy_ai_canvas_last_node');
+      final existingIds = nodes(board).map((n) => '${n['id']}').toSet();
+      final refs = sources.map((m) => <String, dynamic>{
+            'memory_id': '${m['id'] ?? ''}',
+            'title': '${m['title'] ?? ''}',
+            'event_id': '${m['source_event_id'] ?? ''}',
+          }).toList();
+      final qn = addNode(
+        boardId: board,
+        type: '观点',
+        title: '提问',
+        body: question,
+      );
+      final an = addNode(
+        boardId: board,
+        type: '结论',
+        title: 'AI 回答',
+        body: answer,
+        refs: refs,
+      );
+      addEdge(board, qn, an, rel: '回答');
+      if (last != null && last.isNotEmpty && existingIds.contains(last)) {
+        addEdge(board, last, qn, rel: '延续');
+      }
+      await sp.setString('zy_ai_canvas_last_node', an);
+    } catch (_) {}
   }
 
   /// AI 工作台的专用任务画布（对话与画布双轨同步）
