@@ -507,23 +507,25 @@ CREATE INDEX IF NOT EXISTS idx_canvas_edges ON canvas_edges(board_id);
     );
   }
 
-  void insertTodo({
+  String insertTodo({
     required String title,
     int? due,
     String? sourceMemory,
     String? note,
     String? category,
   }) {
+    final id = _newId('todo');
     final db = _db;
-    if (db == null) return;
+    if (db == null) return id;
     try {
       db.execute(
         'INSERT INTO todos(id, repo_id, title, note, due, done, source_memory, ts, category) '
         'VALUES(?,?,?,?,?,0,?,?,?)',
-        [_newId('todo'), repoId, title, note, due, sourceMemory,
+        [id, repoId, title, note, due, sourceMemory,
          DateTime.now().millisecondsSinceEpoch, category],
       );
     } catch (_) {}
+    return id;
   }
 
   void logOp(String objectType, String objectId, String op,
