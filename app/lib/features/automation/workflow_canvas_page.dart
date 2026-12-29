@@ -1,0 +1,624 @@
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../../core/db/zy_db.dart';
+import '../../core/theme/zc.dart';
+import '../runs/run_history_page.dart';
+
+/// 工作流画布：查看节点与连线、双指缩放、拖动节点（位置保存）
+class WorkflowCanvasPage extends StatefulWidget {
+  final String workflowId;
+  final String name;
+
+  const WorkflowCanvasPage(
+      {super.key, required this.workflowId, required this.name});
+
+  @override
+  State<WorkflowCanvasPage> createState() => _WorkflowCanvasPageState();
+}
+
+class _WorkflowCanvasPageState extends State<WorkflowCanvasPage> {
+  Map<String, dynamic>? _dag;
+  final Map<String, dynamic> _nodes = {};
+  final Map<String, Offset> _pos = {};
+  double _w = 900;
+  double _h = 600;
+
+  static const nodeTypes = [
+    'extract', 'condition', 'memory', 'summary', 'todo', 'ai',
+    'diagnose', 'todosFromText', 'stop'
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  void _load() {
+    final def = ZyDb.instance.workflowDefById(widget.workflowId);
+    if (def == null) return;
+    try {
+      final dag = Map<String, dynamic>.from(
+          jsonDecode('${def['dag_json']}') as Map);
+      final nodes = <String, dynamic>{};
+      for (final n in (dag['nodes'] as List? ?? <dynamic>[])) {
+        if (n is Map) nodes['${n['id']}'] = n;
+      }
+      final depth = <String, int>{};
+      final entry = '${dag['entry'] ?? ''}';
+      if (nodes.containsKey(entry)) {
+        final queue = <String>[entry];
+        depth[entry] = 0;
+        while (queue.isNotEmpty) {
+          final cur = queue.removeAt(0);
+          final node = nodes[cur] as Map;
+          for (final k in ['next', 'onTrue', 'onFalse', 'onError']) {
+            final t = node[k];
+            if (t is String &&
+                nodes.containsKey(t) &&
+                !depth.containsKey(t)) {
+              depth[t] = (depth[cur] ?? 0) + 1;
+              queue.add(t);
+            }
+          }
+        }
+      }
+      final pos = <String, Offset>{};
+      final rows = <int, int>{};
+      for (final id in nodes.keys) {
+        final n = nodes[id] as Map;
+        final p = n['pos'];
+        if (p is List &&
+            p.length == 2 &&
+            p[0] is num &&
+            p[1] is num) {
+          pos[id] = Offset((p[0] as num).toDouble(), (p[1] as num).toDouble());
+          continue;
+        }
+        final d = depth[id] ?? 0;
+        final row = rows[d] ?? 0;
+        rows[d] = row + 1;
+        pos[id] = Offset(40 + d * 200.0, 30 + row * 100.0);
+      }
+      var w = 900.0, h = 600.0;
+      for (final p in pos.values) {
+        w = math.max(w, p.dx + 220);
+        h = math.max(h, p.dy + 160);
+      }
+      if (!mounted) return;
+      setState(() {
+        _dag = dag;
+        _nodes
+          ..clear()
+          ..addAll(nodes);
+        _pos
+          ..clear()
+          ..addAll(pos);
+        _w = w;
+        _h = h;
+      });
+    } catch (_) {}
+  }
+
+  void _savePositions() {
+    final dag = _dag;
+    if (dag == null) return;
+    final nodes = (dag['nodes'] as List? ?? <dynamic>[]);
+    for (final n in nodes) {
+      if (n is Map) {
+        final p = _pos['${n['id']}'];
+        if (p != null) n['pos'] = [p.dx, p.dy];
+      }
+    }
+    ZyDb.instance.saveWorkflowDag(widget.workflowId, jsonEncode(dag));
+  }
+
+  void _showNode(Map node) {
+    final json = const JsonEncoder.withIndent('  ').convert(node);
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Zc.bg1,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('节点 · ${node['type'] ?? ''}',
+                style: const TextStyle(
+                    fontSize: 16, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(0.04),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Zc.line),
+              ),
+              child: SelectableText(json,
+                  style: const TextStyle(
+                      fontSize: 11,
+                      height: 1.55,
+                      color: Zc.text2,
+                      fontFamily: 'monospace')),
+            ),
+            const SizedBox(height: 14),
+            Row(children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    _editNodeJson(node);
+                  },
+                  child: const Text('编辑 JSON', style: TextStyle(fontSize: 12.5)),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    _deleteNode(node);
+                  },
+                  child: const Text('删除节点',
+                      style: TextStyle(fontSize: 12.5, color: Zc.danger)),
+                ),
+              ),
+            ]),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _saveDag() {
+    final dag = _dag;
+    if (dag == null) return;
+    ZyDb.instance.saveWorkflowDag(widget.workflowId, jsonEncode(dag));
+    _load();
+  }
+
+  List<Map<String, dynamic>> _dagNodes() {
+    final dag = _dag;
+    if (dag == null) return <Map<String, dynamic>>[];
+    final list = dag['nodes'];
+    if (list is! List) return <Map<String, dynamic>>[];
+    return list
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+  }
+
+  Map<String, dynamic> _defaultNode(String type, String id) {
+    switch (type) {
+      case 'extract':
+        return {'id': id, 'type': 'extract', 'pattern': '(.+)', 'group': 1, 'as': 'value', 'next': ''};
+      case 'condition':
+        return {'id': id, 'type': 'condition', 'field': 'value', 'op': 'exists', 'onTrue': '', 'onFalse': ''};
+      case 'memory':
+        return {'id': id, 'type': 'memory', 'layer': 'episodic', 'title': '', 'body': '{{event.original_text}}', 'next': ''};
+      case 'summary':
+        return {'id': id, 'type': 'summary', 'text': '', 'next': ''};
+      case 'todo':
+        return {'id': id, 'type': 'todo', 'title': '', 'dueHours': 24, 'next': ''};
+      case 'ai':
+        return {'id': id, 'type': 'ai', 'prompt': '', 'as': 'ai', 'next': '', 'onError': ''};
+      case 'diagnose':
+        return {'id': id, 'type': 'diagnose', 'next': '', 'onError': ''};
+      case 'todosFromText':
+        return {'id': id, 'type': 'todosFromText', 'field': 'ai', 'next': ''};
+      default:
+        return {'id': id, 'type': 'stop'};
+    }
+  }
+
+  Future<void> _addNode() async {
+    final idc = TextEditingController(
+        text: 'n_${DateTime.now().millisecondsSinceEpoch % 100000}');
+    String type = 'extract';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => AlertDialog(
+          title: const Text('添加节点'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            DropdownButtonFormField<String>(
+              value: type,
+              items: nodeTypes
+                  .map((t) => DropdownMenuItem(
+                      value: t, child: Text(t, style: const TextStyle(fontSize: 13))))
+                  .toList(),
+              onChanged: (v) {
+                if (v != null) setSheet(() => type = v);
+              },
+            ),
+            const SizedBox(height: 10),
+            TextField(
+                controller: idc,
+                decoration: const InputDecoration(hintText: '节点 ID')),
+          ]),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('取消')),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('添加')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    final id = idc.text.trim();
+    if (id.isEmpty) return;
+    final list = _dagNodes();
+    if (list.any((n) => '${n['id']}' == id)) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('节点 ID 已存在')));
+      return;
+    }
+    list.add(_defaultNode(type, id));
+    final dag = _dag;
+    if (dag != null) {
+      dag['nodes'] = list;
+    }
+    _saveDag();
+  }
+
+  Future<void> _connect() async {
+    final list = _dagNodes();
+    if (list.length < 2) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('至少需要两个节点才能连线')));
+      return;
+    }
+    String from = '${list.first['id']}';
+    String to = '${list[1]['id']}';
+    String field = 'next';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => AlertDialog(
+          title: const Text('连线'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            DropdownButtonFormField<String>(
+              value: from,
+              items: list
+                  .map((n) => DropdownMenuItem(
+                      value: '${n['id']}',
+                      child: Text('${n['id']} (${n['type']})',
+                          style: const TextStyle(fontSize: 12))))
+                  .toList(),
+              onChanged: (v) {
+                if (v != null) setSheet(() => from = v);
+              },
+            ),
+            const SizedBox(height: 8),
+            DropdownButtonFormField<String>(
+              value: field,
+              items: const ['next', 'onTrue', 'onFalse', 'onError']
+                  .map((f) => DropdownMenuItem(
+                      value: f, child: Text(f, style: const TextStyle(fontSize: 13))))
+                  .toList(),
+              onChanged: (v) {
+                if (v != null) setSheet(() => field = v);
+              },
+            ),
+            const SizedBox(height: 8),
+            DropdownButtonFormField<String>(
+              value: to,
+              items: list
+                  .map((n) => DropdownMenuItem(
+                      value: '${n['id']}',
+                      child: Text('${n['id']} (${n['type']})',
+                          style: const TextStyle(fontSize: 12))))
+                  .toList(),
+              onChanged: (v) {
+                if (v != null) setSheet(() => to = v);
+              },
+            ),
+          ]),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('取消')),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('连接')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    if (from == to) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('不能连自己')));
+      return;
+    }
+    for (final n in list) {
+      if ('${n['id']}' == from) n[field] = to;
+    }
+    final dag = _dag;
+    if (dag != null) {
+      dag['nodes'] = list;
+    }
+    _saveDag();
+  }
+
+  Future<void> _editNodeJson(Map node) async {
+    final c = TextEditingController(
+        text: const JsonEncoder.withIndent('  ').convert(node));
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('编辑节点 JSON'),
+        content: SizedBox(
+          width: double.maxFinite,
+          height: 320,
+          child: TextField(
+            controller: c,
+            maxLines: null,
+            expands: true,
+            style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('保存')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      final m = jsonDecode(c.text);
+      if (m is! Map || '${m['id']}' != '${node['id']}') {
+        throw const FormatException();
+      }
+      final list = _dagNodes();
+      for (var i = 0; i < list.length; i++) {
+        if ('${list[i]['id']}' == '${node['id']}') {
+          list[i] = Map<String, dynamic>.from(m);
+        }
+      }
+      final dag = _dag;
+    if (dag != null) {
+      dag['nodes'] = list;
+    }
+      _saveDag();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('JSON 不合法，或节点 id 被改动')));
+    }
+  }
+
+  Future<void> _deleteNode(Map node) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('删除节点'),
+        content: Text('确定删除节点「${node['id']}」？'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('删除')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final id = '${node['id']}';
+    final list = _dagNodes().where((n) => '${n['id']}' != id).toList();
+    for (final n in list) {
+      for (final k in ['next', 'onTrue', 'onFalse', 'onError']) {
+        if ('${n[k]}' == id) n[k] = '';
+      }
+    }
+    final dag = _dag;
+    if (dag != null) {
+      dag['nodes'] = list;
+      if ('${dag['entry']}' == id) {
+        dag['entry'] = list.isEmpty ? '' : '${list.first['id']}';
+      }
+    }
+    _saveDag();
+  }
+
+  Color _typeColor(String type) {
+    switch (type) {
+      case 'extract':
+      case 'condition':
+      case 'diagnose':
+        return Zc.cyan;
+      case 'memory':
+      case 'summary':
+        return Zc.accent2;
+      case 'todo':
+      case 'todosFromText':
+        return Zc.ok;
+      case 'ai':
+        return Zc.warn;
+      default:
+        return Zc.text3;
+    }
+  }
+
+  Widget _nodeCard(String id, Map node) {
+    final color = _typeColor('${node['type']}');
+    return Container(
+      width: 166,
+      padding: const EdgeInsets.fromLTRB(12, 8, 10, 8),
+      decoration: BoxDecoration(
+        color: Zc.surfHi.withOpacity(0.96),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withOpacity(0.45)),
+        boxShadow: [
+          BoxShadow(
+              color: Colors.black.withOpacity(0.3),
+              blurRadius: 14,
+              offset: const Offset(0, 6)),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+              width: 4,
+              height: 34,
+              decoration: BoxDecoration(
+                  color: color,
+                  borderRadius: BorderRadius.circular(2))),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('${node['type']}',
+                    style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: color)),
+                const SizedBox(height: 2),
+                Text(id,
+                    style: const TextStyle(fontSize: 10.5, color: Zc.text3)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      appBar: AppBar(
+        title: Text(widget.name),
+        actions: [
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert, color: Zc.text2),
+            onSelected: (v) {
+              if (v == 'add') _addNode();
+              if (v == 'link') _connect();
+            },
+            itemBuilder: (ctx) => const [
+              PopupMenuItem(value: 'add', child: Text('添加节点')),
+              PopupMenuItem(value: 'link', child: Text('连线')),
+            ],
+          ),
+          IconButton(
+            tooltip: '运行历史',
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => RunHistoryPage(
+                    workflowId: widget.workflowId,
+                    workflowName: widget.name))),
+            icon: const Icon(Icons.history, size: 20, color: Zc.text2),
+          ),
+        ],
+      ),
+      body: _dag == null
+          ? const Center(
+              child: Text('这条规则没有可显示的画布',
+                  style: TextStyle(fontSize: 12, color: Zc.text3)))
+          : Column(
+              children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(20, 4, 20, 6),
+                  child: Text('画布预览：双指缩放 · 单指拖动节点（位置自动保存）· 点节点看配置',
+                      style: TextStyle(fontSize: 11, color: Zc.text3)),
+                ),
+                Expanded(
+                  child: InteractiveViewer(
+                    constrained: false,
+                    minScale: 0.4,
+                    maxScale: 2.0,
+                    boundaryMargin: const EdgeInsets.all(240),
+                    child: SizedBox(
+                      width: _w,
+                      height: _h,
+                      child: Stack(
+                        children: [
+                          Positioned.fill(
+                            child: CustomPaint(
+                              painter: _EdgePainter(_nodes, _pos),
+                            ),
+                          ),
+                          for (final id in _nodes.keys)
+                            if (_pos[id] != null)
+                              Positioned(
+                                left: _pos[id]!.dx,
+                                top: _pos[id]!.dy,
+                                child: GestureDetector(
+                                  onTap: () =>
+                                      _showNode(_nodes[id] as Map),
+                                  onPanUpdate: (d) {
+                                    setState(() {
+                                      _pos[id] = _pos[id]! + d.delta;
+                                    });
+                                  },
+                                  onPanEnd: (_) => _savePositions(),
+                                  child: _nodeCard(
+                                      id, _nodes[id] as Map),
+                                ),
+                              ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+class _EdgePainter extends CustomPainter {
+  final Map<String, dynamic> nodes;
+  final Map<String, Offset> pos;
+
+  _EdgePainter(this.nodes, this.pos);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = Zc.accent.withOpacity(0.55)
+      ..strokeWidth = 1.4
+      ..style = PaintingStyle.stroke;
+    for (final entry in nodes.entries) {
+      final from = pos[entry.key];
+      if (from == null) continue;
+      final node = entry.value as Map;
+      for (final k in ['next', 'onTrue', 'onFalse', 'onError']) {
+        final t = node[k];
+        if (t is! String) continue;
+        final to = pos[t];
+        if (to == null) continue;
+        final a = Offset(from.dx + 166, from.dy + 30);
+        final b = Offset(to.dx, to.dy + 30);
+        final midX = (a.dx + b.dx) / 2;
+        final path = Path()
+          ..moveTo(a.dx, a.dy)
+          ..cubicTo(midX, a.dy, midX, b.dy, b.dx, b.dy);
+        canvas.drawPath(path, paint);
+        canvas.drawCircle(b, 2.4, Paint()..color = Zc.accent);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_EdgePainter old) => true;
+}
