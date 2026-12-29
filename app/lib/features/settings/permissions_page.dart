@@ -45,11 +45,28 @@ class _PermissionsPageState extends State<PermissionsPage>
     });
   }
 
+  Widget _checkRow(String label, bool ok) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          Expanded(
+              child: Text(label,
+                  style: const TextStyle(fontSize: 12, color: Zc.text2))),
+          ZcPill(ok ? '已就绪' : '未就绪', color: ok ? Zc.ok : Zc.text3),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final notifOn = _status['notificationListener'] == true;
     final overlayOn = _status['overlay'] == true;
     final sysNotif = _status['notifications'] == true;
+    final nfcOn = _status['nfc'] == true;
+    final widgetOk = _status['widget'] == true;
+    final shareOk = _status['shareTarget'] == true;
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
@@ -70,6 +87,27 @@ class _PermissionsPageState extends State<PermissionsPage>
                 const Text('所有入口都先讲清用途，可随时关闭；拒绝后不影响其他功能。',
                     style: TextStyle(fontSize: 12, color: Zc.text2)),
                 const SizedBox(height: 16),
+                ZcCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('入口自检（系统层）',
+                          style: TextStyle(
+                              fontSize: 14, fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 8),
+                      _checkRow('通知监听', notifOn),
+                      _checkRow('悬浮窗', overlayOn),
+                      _checkRow('系统通知', sysNotif),
+                      _checkRow('分享目标', shareOk),
+                      _checkRow('桌面组件', widgetOk),
+                      _checkRow('NFC 适配器', nfcOn),
+                      const SizedBox(height: 6),
+                      const Text('这些都是系统登记/授权状态；NFC 标签写入、桌面组件添加仍需在系统里实际操作一次。',
+                          style: TextStyle(fontSize: 11, color: Zc.text3)),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
                 ZcCard(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
