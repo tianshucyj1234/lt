@@ -33,7 +33,7 @@ class MarketService {
   MarketService._();
 
   static const defaultIndexUrl =
-      'https://github.com/tianshucyj1234/lt/releases/download/market/index.json';
+      'https://raw.githubusercontent.com/tianshucyj1234/lt/main/market/index.json';
 
   static Future<List<MarketPlugin>> fetch({String url = defaultIndexUrl}) async {
     final resp = await http
