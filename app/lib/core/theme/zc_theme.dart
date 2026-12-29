@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'zc.dart';
 
-ThemeData buildZcTheme() {
+ThemeData buildZcTheme({bool minimal = false}) {
   const scheme = ColorScheme.dark(
     primary: Zc.accent,
     onPrimary: Colors.white,
@@ -21,7 +21,7 @@ ThemeData buildZcTheme() {
     colorScheme: scheme,
     scaffoldBackgroundColor: Zc.bg0,
     canvasColor: Zc.bg0,
-    splashFactory: InkRipple.splashFactory,
+    splashFactory: minimal ? NoSplash.splashFactory : InkRipple.splashFactory,
     appBarTheme: const AppBarTheme(
       backgroundColor: Colors.transparent,
       elevation: 0,
