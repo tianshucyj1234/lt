@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/db/zy_db.dart';
 import '../../core/rule/rule_engine.dart';
+import '../../core/undo/undo_service.dart';
 import '../../core/theme/zc.dart';
 import '../runs/run_history_page.dart';
 
@@ -101,6 +102,7 @@ class _WorkflowCanvasPageState extends State<WorkflowCanvasPage> {
           ..addAll(pos);
         _w = w;
         _h = h;
+        _lastSavedDag = jsonEncode(dag);
       });
     } catch (_) {}
   }
@@ -240,8 +242,18 @@ class _WorkflowCanvasPageState extends State<WorkflowCanvasPage> {
   void _saveDag() {
     final dag = _dag;
     if (dag == null) return;
+    final old = _lastSavedDag;
     final cyc = RuleEngine.findCycle(dag);
     ZyDb.instance.saveWorkflowDag(widget.workflowId, jsonEncode(dag));
+    if (old != null) {
+      UndoService.instance.push('编辑规则：${widget.name}', [
+        {
+          'sql':
+              'UPDATE workflow_defs SET dag_json=? WHERE id=? AND repo_id=?',
+          'args': [old, widget.workflowId, ZyDb.instance.repoId]
+        }
+      ]);
+    }
     _load();
     if (cyc.isNotEmpty) {
       try {
