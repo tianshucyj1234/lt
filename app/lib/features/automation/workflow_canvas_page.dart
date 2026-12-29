@@ -29,7 +29,8 @@ class _WorkflowCanvasPageState extends State<WorkflowCanvasPage> {
 
   static const nodeTypes = [
     'extract', 'condition', 'memory', 'summary', 'todo', 'ai',
-    'diagnose', 'todosFromText', 'notify', 'http', 'confirm', 'file', 'stop'
+    'diagnose', 'todosFromText', 'notify', 'http', 'confirm', 'file',
+    'calendar', 'script', 'stop'
   ];
 
   @override
@@ -290,6 +291,14 @@ class _WorkflowCanvasPageState extends State<WorkflowCanvasPage> {
       case 'file':
         return {'id': id, 'type': 'file', 'name': 'note.txt',
                 'content': '{{event.original_text}}', 'next': ''};
+      case 'calendar':
+        return {'id': id, 'type': 'calendar',
+                'title': '日程：{{event.original_text}}', 'dueHours': 24,
+                'next': ''};
+      case 'script':
+        return {'id': id, 'type': 'script',
+                'template': '{{event.original_text}}', 'as': 'script',
+                'next': ''};
       default:
         return {'id': id, 'type': 'stop'};
     }
