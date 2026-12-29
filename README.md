@@ -40,7 +40,7 @@ flutter test
 
 GitHub Actions 手动触发：
 - `package=false`（默认）：只编译校验（analyze + config-only + Kotlin 编译），**不打包 APK**
-- `package=true`：构建 release APK；如果仓库 Secrets 配了 `KEYSTORE_B64/KEYSTORE_PASSWORD/KEY_ALIAS/KEY_PASSWORD`，会用 `apksigner` 重新签名；未配置则保留默认构建并在日志里说明
+- `package=true`：构建 release APK（Flutter 3.50 用 `--no-shrink` 避开缺类 R8；CI 会把插件 compileSdk 对齐到 36）；如果仓库 Secrets 配了 `KEYSTORE_B64/KEYSTORE_PASSWORD/KEY_ALIAS/KEY_PASSWORD`，会用 `apksigner` 重新签名；未配置则保留默认构建并在日志里说明
 
 ## 已知边界
 
