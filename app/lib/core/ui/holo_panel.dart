@@ -27,31 +27,31 @@ class HoloPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final borderColor = highlight
-        ? Zc.accent.withOpacity(0.45)
-        : Colors.white.withOpacity(0.12);
+        ? Zc.accent.withOpacity(0.42)
+        : Zc.lineHi;
     final useBlur = blur &&
         !AppSettings.instance.minimalTheme &&
         !MediaQuery.of(context).disableAnimations;
     final gradientColors = useBlur
         ? [
-            Colors.white.withOpacity(0.14),
-            Colors.white.withOpacity(0.05),
-            Zc.surf.withOpacity(0.58),
+            Colors.white.withOpacity(0.72),
+            Colors.white.withOpacity(0.42),
+            Zc.surf.withOpacity(0.55),
           ]
         : [
-            Colors.white.withOpacity(0.10),
-            Colors.white.withOpacity(0.04),
-            Zc.surf.withOpacity(0.92),
+            Colors.white.withOpacity(0.82),
+            Colors.white.withOpacity(0.62),
+            Zc.surf.withOpacity(0.72),
           ];
     final shadows = [
       BoxShadow(
-          color: Colors.black.withOpacity(0.45),
-          blurRadius: 28,
-          offset: const Offset(0, 12)),
+          color: const Color(0xFF37525A).withOpacity(0.14),
+          blurRadius: 26,
+          offset: const Offset(0, 10)),
       BoxShadow(
-          color: Zc.accent.withOpacity(highlight ? 0.16 : 0.05),
-          blurRadius: 34,
-          spreadRadius: -6,
+          color: Zc.accent.withOpacity(highlight ? 0.10 : 0.035),
+          blurRadius: 30,
+          spreadRadius: -8,
           offset: const Offset(0, 6)),
     ];
 
@@ -85,7 +85,7 @@ class HoloPanel extends StatelessWidget {
                 decoration: BoxDecoration(
                   gradient: LinearGradient(colors: [
                     Colors.transparent,
-                    Colors.white.withOpacity(0.55),
+                    Colors.white.withOpacity(0.90),
                     Colors.transparent,
                   ]),
                 ),
