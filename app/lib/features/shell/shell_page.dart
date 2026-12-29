@@ -26,59 +26,43 @@ class ShellPage extends StatelessWidget {
       body: Stack(
         children: [
           const Positioned.fill(child: HoloBackground()),
-          LayoutBuilder(
-            builder: (context, c) {
-              if (c.maxWidth >= 840) {
-                return SafeArea(
-                  child: Row(
-                    children: [
-                      NavigationRail(
-                        backgroundColor: Colors.transparent,
-                        selectedIndex: navigationShell.currentIndex,
-                        labelType: NavigationRailLabelType.all,
-                        indicatorColor: Zc.accent.withOpacity(0.18),
-                        onDestinationSelected: (i) => navigationShell.goBranch(i,
-                            initialLocation: i == navigationShell.currentIndex),
-                        destinations: destinations
-                            .map((d) => NavigationRailDestination(
-                                  icon: Icon(d['icon'] as IconData, size: 22),
-                                  selectedIcon: Icon(d['selected'] as IconData,
-                                      size: 22, color: Zc.accent),
-                                  label: Text('${d['label']}',
-                                      style: const TextStyle(fontSize: 10)),
-                                ))
-                            .toList(),
-                      ),
-                      const VerticalDivider(color: Zc.line, width: 1),
-                      Expanded(child: navigationShell),
-                    ],
-                  ),
-                );
-              }
-              return navigationShell;
-            },
+          SafeArea(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                NavigationRail(
+                  backgroundColor: Colors.transparent,
+                  selectedIndex: navigationShell.currentIndex,
+                  labelType: wide
+                      ? NavigationRailLabelType.all
+                      : NavigationRailLabelType.none,
+                  minWidth: wide ? 76 : 58,
+                  indicatorColor: Zc.accent.withOpacity(0.18),
+                  onDestinationSelected: (i) => navigationShell.goBranch(i,
+                      initialLocation: i == navigationShell.currentIndex),
+                  destinations: destinations
+                      .map((d) => NavigationRailDestination(
+                            icon: Tooltip(
+                              message: '${d['label']}',
+                              child: Icon(d['icon'] as IconData, size: 22),
+                            ),
+                            selectedIcon: Tooltip(
+                              message: '${d['label']}',
+                              child: Icon(d['selected'] as IconData,
+                                  size: 22, color: Zc.accent),
+                            ),
+                            label: Text('${d['label']}',
+                                style: const TextStyle(fontSize: 10)),
+                          ))
+                      .toList(),
+                ),
+                const VerticalDivider(color: Zc.line, width: 1),
+                Expanded(child: navigationShell),
+              ],
+            ),
           ),
         ],
       ),
-      bottomNavigationBar: wide
-          ? null
-          : NavigationBar(
-              backgroundColor: Zc.bg1.withOpacity(0.96),
-              surfaceTintColor: Colors.transparent,
-              indicatorColor: Zc.accent.withOpacity(0.18),
-              selectedIndex: navigationShell.currentIndex,
-              labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-              destinations: destinations
-                  .map((d) => NavigationDestination(
-                        icon: Icon(d['icon'] as IconData, size: 20),
-                        selectedIcon:
-                            Icon(d['selected'] as IconData, size: 20),
-                        label: '${d['label']}',
-                      ))
-                  .toList(),
-              onDestinationSelected: (i) => navigationShell.goBranch(i,
-                  initialLocation: i == navigationShell.currentIndex),
-            ),
     );
   }
 }
