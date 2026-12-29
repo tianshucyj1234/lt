@@ -29,25 +29,25 @@ class ZcCard extends StatelessWidget {
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: [
-                  Colors.white.withOpacity(0.055),
-                  Zc.surf.withOpacity(0.93),
+                  Colors.white.withOpacity(0.84),
+                  Zc.surf.withOpacity(0.68),
                 ],
-                stops: const [0.0, 0.35],
+                stops: const [0.0, 0.45],
               )
             : null,
         borderRadius: BorderRadius.circular(Zc.radiusCard),
         border: Border.all(
-            color: color == null ? Colors.white.withOpacity(0.11) : Zc.line),
+            color: color == null ? Zc.line : Zc.line),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.34),
-            blurRadius: 28,
-            offset: const Offset(0, 12),
+            color: const Color(0xFF37525A).withOpacity(0.12),
+            blurRadius: 24,
+            offset: const Offset(0, 10),
           ),
           BoxShadow(
-            color: Zc.accent.withOpacity(0.045),
-            blurRadius: 30,
-            spreadRadius: -8,
+            color: Zc.accent.withOpacity(0.03),
+            blurRadius: 26,
+            spreadRadius: -10,
             offset: const Offset(0, 6),
           ),
         ],
@@ -126,6 +126,8 @@ class ZcPill extends StatelessWidget {
         border: Border.all(color: c.withOpacity(0.3)),
       ),
       child: Text(text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(fontSize: 11, color: c, height: 1.2)),
     );
   }
@@ -144,16 +146,23 @@ class ZcSectionTitle extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 10, top: 4),
       child: Row(
         children: [
-          Text(text,
-              style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: Zc.text2,
-                  letterSpacing: 0.4)),
-          const Spacer(),
-          if (trailing != null)
+          Expanded(
+            child: Text(text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: Zc.text2,
+                    letterSpacing: 0.4)),
+          ),
+          if (trailing != null) ...[
+            const SizedBox(width: 8),
             Text(trailing!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 11, color: Zc.text3)),
+          ],
         ],
       ),
     );
