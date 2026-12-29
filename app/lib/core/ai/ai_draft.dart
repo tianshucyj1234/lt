@@ -4,8 +4,10 @@ import 'package:flutter/foundation.dart';
 class AiDraft {
   AiDraft._();
   static final ValueNotifier<String?> pending = ValueNotifier<String?>(null);
+  static String? _boardId;
 
-  static void set(String text) {
+  static void set(String text, {String? boardId}) {
+    _boardId = boardId;
     pending.value = text;
   }
 
@@ -13,5 +15,12 @@ class AiDraft {
     final v = pending.value;
     if (v != null) pending.value = null;
     return v;
+  }
+
+  /// 取出本轮提示词要回写的画布（一次性）
+  static String? takeBoard() {
+    final b = _boardId;
+    _boardId = null;
+    return b;
   }
 }
