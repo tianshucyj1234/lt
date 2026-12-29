@@ -29,7 +29,15 @@ class ZhiyiApp extends StatelessWidget {
             if (!dbReady) {
               return _StartupError(message: dbError ?? '本地存储暂时打不开');
             }
-            return _ClipboardHost(child: child ?? const SizedBox.shrink());
+            // 屏幕自适应：把系统字体缩放限制在 0.85~1.3，避免极端字号把布局撑坏
+            final mq = MediaQuery.of(context);
+            final scaled = mq.textScaler.scale(1.0).clamp(0.85, 1.3).toDouble();
+            return _ClipboardHost(
+              child: MediaQuery(
+                data: mq.copyWith(textScaler: TextScaler.linear(scaled)),
+                child: child ?? const SizedBox.shrink(),
+              ),
+            );
           },
         );
       },
