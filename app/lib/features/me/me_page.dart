@@ -12,6 +12,7 @@ import '../repo/repos_page.dart';
 import '../onboarding/onboarding_page.dart';
 import '../report/report_page.dart';
 import '../settings/privacy_page.dart';
+import '../sources/sources_page.dart';
 import '../todo/todo_page.dart';
 
 class MePage extends StatefulWidget {
@@ -201,6 +202,18 @@ class _MePageState extends State<MePage> {
                   trailing: const Icon(Icons.chevron_right, color: Zc.text3),
                   onTap: () => Navigator.of(context).push(MaterialPageRoute(
                       builder: (_) => const OnboardingPage())),
+                ),
+                const Divider(color: Zc.line, height: 1),
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.rss_feed, color: Zc.warn),
+                  title: const Text('订阅与入口', style: TextStyle(fontSize: 14)),
+                  subtitle: const Text('RSS / Webhook / NFC / 桌面组件',
+                      style: TextStyle(fontSize: 11, color: Zc.text2)),
+                  trailing: const Icon(Icons.chevron_right, color: Zc.text3),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const SourcesPage())),
                 ),
               ],
             ),
