@@ -367,3 +367,45 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
     );
   }
 }
+
+
+/// 模块之间的神经光线（工作台装饰层，不拦截点击）
+class _ModuleLinksPainter extends CustomPainter {
+  final bool wide;
+  _ModuleLinksPainter({required this.wide});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final top = Offset(w * 0.5, h * 0.20);
+    final targets = [
+      Offset(w * 0.16, h * 0.48),
+      Offset(w * 0.5, h * 0.56),
+      if (wide) Offset(w * 0.84, h * 0.46) else Offset(w * 0.82, h * 0.80),
+    ];
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.9
+      ..color = const Color(0xFF6F8BFF).withOpacity(0.16)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.0);
+    for (var i = 0; i < targets.length; i++) {
+      final t = targets[i];
+      final path = Path()
+        ..moveTo(top.dx, top.dy)
+        ..cubicTo(top.dx, top.dy + 80, t.dx, t.dy - 80, t.dx, t.dy);
+      canvas.drawPath(path, paint);
+      canvas.drawCircle(
+          t,
+          2.2,
+          Paint()
+            ..color = (i % 2 == 0
+                    ? const Color(0xFF56E1FF)
+                    : const Color(0xFF9B7BFF))
+                .withOpacity(0.35));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ModuleLinksPainter old) => old.wide != wide;
+}
