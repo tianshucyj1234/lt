@@ -20,7 +20,8 @@ class ShellPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final wide = MediaQuery.of(context).size.width >= 840;
+    final screenW = MediaQuery.of(context).size.width;
+    final wide = screenW >= 840;
     return Scaffold(
       backgroundColor: Zc.bg0,
       body: Stack(
@@ -36,7 +37,7 @@ class ShellPage extends StatelessWidget {
                   labelType: wide
                       ? NavigationRailLabelType.all
                       : NavigationRailLabelType.none,
-                  minWidth: wide ? 76 : 58,
+                  minWidth: wide ? 76 : (screenW < 360 ? 52 : 58),
                   indicatorColor: Zc.accent.withOpacity(0.18),
                   onDestinationSelected: (i) => navigationShell.goBranch(i,
                       initialLocation: i == navigationShell.currentIndex),
