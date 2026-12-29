@@ -20,6 +20,24 @@ class PlatformBridge {
     } catch (_) {}
   }
 
+  static Future<bool> hasNotificationPermission() async {
+    try {
+      final r = await _ch.invokeMethod('hasNotificationPermission');
+      return r == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<bool> requestNotificationPermission() async {
+    try {
+      final r = await _ch.invokeMethod('requestNotificationPermission');
+      return r == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<void> openOverlay() async {
     try {
       await _ch.invokeMethod('openOverlay');
