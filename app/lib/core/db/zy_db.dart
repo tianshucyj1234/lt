@@ -91,7 +91,7 @@ CREATE TABLE IF NOT EXISTS oplog(id TEXT PRIMARY KEY, repo_id TEXT, object_type 
 CREATE TABLE IF NOT EXISTS attachments(id TEXT PRIMARY KEY, repo_id TEXT, event_id TEXT, memory_id TEXT, object_sha256 TEXT, mime TEXT, size INTEGER, name TEXT, encrypted INTEGER DEFAULT 0, ts INTEGER);
 CREATE TABLE IF NOT EXISTS objects(sha256 TEXT PRIMARY KEY, repo_id TEXT, kind TEXT, size INTEGER, rel_path TEXT, refs INTEGER DEFAULT 0, ts INTEGER);
 CREATE TABLE IF NOT EXISTS embeddings(memory_id TEXT PRIMARY KEY, repo_id TEXT, model TEXT, dim INTEGER, vec BLOB, vec_norm REAL, ts INTEGER);
-CREATE TABLE IF NOT EXISTS todos(id TEXT PRIMARY KEY, repo_id TEXT, title TEXT, note TEXT, due INTEGER, done INTEGER DEFAULT 0, source_memory TEXT, ts INTEGER);
+CREATE TABLE IF NOT EXISTS todos(id TEXT PRIMARY KEY, repo_id TEXT, title TEXT, note TEXT, due INTEGER, done INTEGER DEFAULT 0, source_memory TEXT, ts INTEGER, category TEXT);
 CREATE TABLE IF NOT EXISTS flashcards(id TEXT PRIMARY KEY, repo_id TEXT, front TEXT, back TEXT, memory_id TEXT, ease REAL DEFAULT 2.5, due INTEGER, ts INTEGER);
 CREATE TABLE IF NOT EXISTS reports(id TEXT PRIMARY KEY, repo_id TEXT, kind TEXT, period TEXT, body_json TEXT, ts INTEGER);
 CREATE TABLE IF NOT EXISTS providers(id TEXT PRIMARY KEY, repo_id TEXT, name TEXT, base_url TEXT, adapter TEXT, model TEXT, caps_json TEXT, extra_json TEXT, enabled INTEGER, secret_ref TEXT, ts INTEGER);
@@ -130,6 +130,9 @@ CREATE INDEX IF NOT EXISTS idx_canvas_edges ON canvas_edges(board_id);
     );
     try {
       db.execute('ALTER TABLE canvas_nodes ADD COLUMN group_id TEXT');
+    } catch (_) {}
+    try {
+      db.execute('ALTER TABLE todos ADD COLUMN category TEXT');
     } catch (_) {}
     _installFts(db);
     _seedBuiltinWorkflows(db, now);
@@ -321,7 +324,7 @@ CREATE INDEX IF NOT EXISTS idx_canvas_edges ON canvas_edges(board_id);
     try {
       return db
           .select(
-            'SELECT id, title, note, due, done, source_memory, ts FROM todos '
+            'SELECT id, title, note, due, done, source_memory, ts, category FROM todos '
             'WHERE repo_id = ? ORDER BY done ASC, COALESCE(due, ts) ASC LIMIT 200',
             [repoId])
           .map((r) => Map<String, Object?>.from(r))
@@ -336,6 +339,17 @@ CREATE INDEX IF NOT EXISTS idx_canvas_edges ON canvas_edges(board_id);
     if (db == null) return;
     db.execute('UPDATE todos SET done = ? WHERE id = ? AND repo_id = ?',
         [done ? 1 : 0, id, repoId]);
+  }
+
+  void updateTodo(String id,
+      {String? title, String? note, String? category, int? due}) {
+    final db = _db;
+    if (db == null) return;
+    db.execute(
+      'UPDATE todos SET title=COALESCE(?,title), note=?, category=?, due=COALESCE(?,due) '
+      'WHERE id=? AND repo_id=?',
+      [title, note, category, due, id, repoId],
+    );
   }
 
   void deleteTodo(String id) {
@@ -497,15 +511,17 @@ CREATE INDEX IF NOT EXISTS idx_canvas_edges ON canvas_edges(board_id);
     required String title,
     int? due,
     String? sourceMemory,
+    String? note,
+    String? category,
   }) {
     final db = _db;
     if (db == null) return;
     try {
       db.execute(
-        'INSERT INTO todos(id, repo_id, title, note, due, done, source_memory, ts) '
-        'VALUES(?,?,?,?,?,0,?,?)',
-        [_newId('todo'), repoId, title, null, due, sourceMemory,
-         DateTime.now().millisecondsSinceEpoch],
+        'INSERT INTO todos(id, repo_id, title, note, due, done, source_memory, ts, category) '
+        'VALUES(?,?,?,?,?,0,?,?,?)',
+        [_newId('todo'), repoId, title, note, due, sourceMemory,
+         DateTime.now().millisecondsSinceEpoch, category],
       );
     } catch (_) {}
   }
