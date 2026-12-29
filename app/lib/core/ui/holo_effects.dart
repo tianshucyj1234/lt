@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
@@ -179,6 +180,20 @@ class _HoloPainter extends CustomPainter {
               .withOpacity(op),
       );
     }
+
+    // 5.5) 胶片颗粒（固定种子，静态细噪点，制造电影质感）
+    final rnd = math.Random(7);
+    final grain = <Offset>[];
+    for (var i = 0; i < 240; i++) {
+      grain.add(Offset(rnd.nextDouble() * size.width, rnd.nextDouble() * size.height));
+    }
+    canvas.drawPoints(
+      ui.PointMode.points,
+      grain,
+      Paint()
+        ..color = Colors.white.withOpacity(0.035)
+        ..strokeWidth = 0.7,
+    );
 
     // 6) 暗角
     canvas.drawRect(
