@@ -107,7 +107,7 @@ class _VoiceSheetState extends State<_VoiceSheet> {
             constraints: const BoxConstraints(minHeight: 90),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.04),
+              color: Zc.inputFill,
               borderRadius: BorderRadius.circular(Zc.radiusBtn),
               border: Border.all(color: Zc.line),
             ),
