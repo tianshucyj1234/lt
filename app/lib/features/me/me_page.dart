@@ -294,9 +294,9 @@ class _MePageState extends State<MePage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const ZcSectionTitle('即将接入'),
+                const ZcSectionTitle('开发进度'),
                 const Text(
-                  '画布小地图/拖拽连线已接入；仍待：后台 WorkManager 定时、折叠屏/低端机真机测试、错误集锦更新。',
+                  '功能已全部接入；当前进行最后的 UI 升级与真机回归验收。',
                   style: TextStyle(fontSize: 12, height: 1.7, color: Zc.text2),
                 ),
               ],
