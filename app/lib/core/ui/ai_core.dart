@@ -67,8 +67,8 @@ class _CorePainter extends CustomPainter {
       size.width * 0.52,
       Paint()
         ..shader = RadialGradient(colors: [
-          const Color(0xFF6F8BFF).withOpacity(0.20),
-          const Color(0xFF9B7BFF).withOpacity(0.06),
+          Zc.accent.withOpacity(0.16),
+          Zc.accent2.withOpacity(0.07),
           Colors.transparent,
         ], stops: const [0.0, 0.6, 1.0])
             .createShader(Rect.fromCircle(center: c, radius: size.width * 0.52)),
@@ -85,7 +85,7 @@ class _CorePainter extends CustomPainter {
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = 0.8
-          ..color = Colors.white.withOpacity(0.045 + i * 0.012),
+          ..color = Zc.text3.withOpacity(0.14 + i * 0.03),
       );
       canvas.restore();
     }
@@ -106,7 +106,7 @@ class _CorePainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeCap = StrokeCap.round
           ..strokeWidth = 1.2
-          ..color = Colors.white.withOpacity(i == 0 ? 0.22 : 0.12),
+          ..color = (i == 0 ? Zc.accent : Zc.gold).withOpacity(i == 0 ? 0.55 : 0.45),
       );
       canvas.restore();
     }
@@ -121,9 +121,9 @@ class _CorePainter extends CustomPainter {
         1.5,
         Paint()
           ..color = (i.isEven
-                  ? const Color(0xFF56E1FF)
-                  : const Color(0xFF9B7BFF))
-              .withOpacity(0.65)
+                  ? Zc.cyan
+                  : Zc.accent2)
+              .withOpacity(0.55)
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.4),
       );
     }
@@ -136,11 +136,12 @@ class _CorePainter extends CustomPainter {
       coreR,
       Paint()
         ..shader = RadialGradient(colors: [
-          const Color(0xFFE8F0FF),
-          const Color(0xFF8FA6FF),
-          const Color(0xFF6F8BFF).withOpacity(0.15),
+          Colors.white,
+          const Color(0xFFE6F6F8),
+          const Color(0xFFB9DEE4),
+          const Color(0xFF8FC1CC).withOpacity(0.16),
           Colors.transparent,
-        ], stops: const [0.0, 0.30, 0.70, 1.0])
+        ], stops: const [0.0, 0.28, 0.58, 0.82, 1.0])
             .createShader(Rect.fromCircle(center: c, radius: coreR)),
     );
   }
