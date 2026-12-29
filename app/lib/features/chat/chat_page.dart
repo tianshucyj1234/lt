@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/db/zy_db.dart';
+import '../../core/memory/memory_vector_service.dart';
 import '../../core/event/zy_event.dart';
 import '../../core/provider/provider_service.dart';
 import '../../core/theme/zc.dart';
@@ -55,7 +56,7 @@ class _ChatPageState extends State<ChatPage> {
       _busy = true;
     });
 
-    final memories = ZyDb.instance.retrieveMemories(q);
+    final memories = await MemorySearchService.retrieve(q);
     final pid = ProviderService.firstId();
     String answer;
 
