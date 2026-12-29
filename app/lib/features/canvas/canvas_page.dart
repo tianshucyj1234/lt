@@ -993,6 +993,11 @@ class _CanvasPageState extends State<CanvasPage> {
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: CustomPaint(painter: _CanvasGridPainter()),
+                    ),
+                  ),
                   ..._groupBoxes(),
                   Positioned.fill(
                     child: CustomPaint(
@@ -1184,4 +1189,22 @@ class _MiniPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_MiniPainter old) => true;
+}
+
+
+/// 主题画布的点阵底纹（电影级构图）
+class _CanvasGridPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()..color = Colors.white.withOpacity(0.05);
+    const step = 38.0;
+    for (double y = 0; y < size.height; y += step) {
+      for (double x = 0; x < size.width; x += step) {
+        canvas.drawCircle(Offset(x, y), 0.7, p);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_CanvasGridPainter old) => false;
 }
