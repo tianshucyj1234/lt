@@ -10,11 +10,13 @@ class AppSettings extends ChangeNotifier {
   bool _minimalTheme = false;
   bool _clipboardWatch = false;
   bool _autoBackup = false;
+  bool _remoteEmbedding = false;
 
   bool get localOnly => _localOnly;
   bool get minimalTheme => _minimalTheme;
   bool get clipboardWatch => _clipboardWatch;
   bool get autoBackup => _autoBackup;
+  bool get remoteEmbedding => _remoteEmbedding;
 
   Future<void> load() async {
     try {
@@ -23,6 +25,7 @@ class AppSettings extends ChangeNotifier {
       _minimalTheme = sp.getBool('zy_minimal_theme') ?? false;
       _clipboardWatch = sp.getBool('zy_clipboard_watch') ?? false;
       _autoBackup = sp.getBool('zy_auto_backup') ?? false;
+      _remoteEmbedding = sp.getBool('zy_remote_embedding') ?? false;
       notifyListeners();
     } catch (_) {}
   }
@@ -60,6 +63,15 @@ class AppSettings extends ChangeNotifier {
     try {
       final sp = await SharedPreferences.getInstance();
       await sp.setBool('zy_auto_backup', v);
+    } catch (_) {}
+  }
+
+  Future<void> setRemoteEmbedding(bool v) async {
+    _remoteEmbedding = v;
+    notifyListeners();
+    try {
+      final sp = await SharedPreferences.getInstance();
+      await sp.setBool('zy_remote_embedding', v);
     } catch (_) {}
   }
 }
