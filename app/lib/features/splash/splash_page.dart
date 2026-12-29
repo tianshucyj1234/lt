@@ -22,13 +22,19 @@ class _SplashPageState extends State<SplashPage>
       vsync: this, duration: const Duration(milliseconds: 1900))
     ..forward();
 
+  bool _left = false;
+
+  void _enterHome() {
+    if (_left || !mounted) return;
+    _left = true;
+    context.go('/workbench');
+  }
+
   @override
   void initState() {
     super.initState();
     _c.forward();
-    Future.delayed(const Duration(milliseconds: 2150), () {
-      if (mounted) context.go('/workbench');
-    });
+    Future.delayed(const Duration(milliseconds: 2150), _enterHome);
   }
 
   @override
@@ -137,6 +143,22 @@ class _SplashPageState extends State<SplashPage>
                             Colors.transparent,
                           ]),
                         ),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: 0,
+                  right: 0,
+                  child: SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 8, right: 10),
+                      child: TextButton(
+                        onPressed: _enterHome,
+                        child: const Text('跳过',
+                            style: TextStyle(
+                                fontSize: 12,
+                                color: Color(0xB8FFFFFF))),
                       ),
                     ),
                   ),
