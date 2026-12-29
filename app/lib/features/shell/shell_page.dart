@@ -1,16 +1,20 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/theme/zc.dart';
-import '../../core/ui/holo_effects.dart';
+import '../../core/ui/galaxy_background.dart';
 
+/// 应用外壳：全屏星河背景 + 悬浮玻璃底部导航 + 分支淡入/轻移
 class ShellPage extends StatelessWidget {
   final StatefulNavigationShell navigationShell;
 
   const ShellPage({super.key, required this.navigationShell});
 
   static const destinations = <Map<String, Object>>[
-    {'icon': Icons.auto_awesome_outlined, 'selected': Icons.auto_awesome, 'label': '工作台'},
+    {'icon': Icons.home_outlined, 'selected': Icons.home_rounded, 'label': '首页'},
     {'icon': Icons.inbox_outlined, 'selected': Icons.inbox, 'label': '收件箱'},
     {'icon': Icons.stacked_line_chart_outlined, 'selected': Icons.stacked_line_chart, 'label': '记忆'},
     {'icon': Icons.auto_fix_high_outlined, 'selected': Icons.auto_fix_high, 'label': '自动化'},
@@ -20,76 +24,140 @@ class ShellPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final screenW = MediaQuery.of(context).size.width;
-    final wide = screenW >= 840;
-    return Scaffold(
-      backgroundColor: Zc.bg0,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark,
+      child: Scaffold(
+      backgroundColor: Colors.transparent,
+      extendBody: true,
       body: Stack(
         children: [
-          const Positioned.fill(child: HoloBackground()),
+          const Positioned.fill(child: GalaxyBackground()),
           SafeArea(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.centerLeft,
-                      end: Alignment.centerRight,
-                      colors: [
-                        Colors.white.withOpacity(0.035),
-                        Colors.transparent,
-                      ],
-                    ),
-                    border: Border(
-                      right: BorderSide(color: Colors.white.withOpacity(0.06)),
-                    ),
-                  ),
-                  child: NavigationRail(
-                  backgroundColor: Colors.transparent,
-                  selectedIndex: navigationShell.currentIndex,
-                  labelType: wide
-                      ? NavigationRailLabelType.all
-                      : NavigationRailLabelType.none,
-                  minWidth: wide ? 76 : (screenW < 360 ? 52 : 58),
-                  indicatorColor: Zc.accent.withOpacity(0.18),
-                  onDestinationSelected: (i) => navigationShell.goBranch(i,
-                      initialLocation: i == navigationShell.currentIndex),
-                  destinations: destinations
-                      .map((d) => NavigationRailDestination(
-                            icon: Tooltip(
-                              message: '${d['label']}',
-                              child: Icon(d['icon'] as IconData, size: 22),
-                            ),
-                            selectedIcon: Tooltip(
-                              message: '${d['label']}',
-                              child: Icon(d['selected'] as IconData,
-                                  size: 22, color: Zc.accent),
-                            ),
-                            label: Text('${d['label']}',
-                                style: const TextStyle(fontSize: 10)),
-                          ))
-                      .toList(),
-                  ),
-                ),
-                const VerticalDivider(color: Zc.line, width: 1),
-                Expanded(
-                  child: _BranchFade(
-                    index: navigationShell.currentIndex,
-                    child: navigationShell,
-                  ),
-                ),
-              ],
+            bottom: false,
+            child: _BranchFade(
+              index: navigationShell.currentIndex,
+              child: navigationShell,
             ),
           ),
         ],
+      ),
+      bottomNavigationBar: _GlassNavBar(navigationShell: navigationShell),
       ),
     );
   }
 }
 
+class _GlassNavBar extends StatelessWidget {
+  final StatefulNavigationShell navigationShell;
+  const _GlassNavBar({required this.navigationShell});
 
-/// 底部/左侧分支切换的淡入+上移过渡；保留 navigationShell 的状态
+  @override
+  Widget build(BuildContext context) {
+    final index = navigationShell.currentIndex;
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(28),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+          child: Container(
+            height: 64,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Colors.white.withOpacity(0.80),
+                  Colors.white.withOpacity(0.58),
+                ],
+              ),
+              borderRadius: BorderRadius.circular(28),
+              border: Border.all(color: Colors.white.withOpacity(0.85)),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFF37525A).withOpacity(0.16),
+                  blurRadius: 22,
+                  offset: const Offset(0, 10),
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                for (var i = 0; i < ShellPage.destinations.length; i++)
+                  Expanded(
+                    child: _NavItem(
+                      icon: ShellPage.destinations[i]['icon'] as IconData,
+                      selectedIcon:
+                          ShellPage.destinations[i]['selected'] as IconData,
+                      label: '${ShellPage.destinations[i]['label']}',
+                      selected: i == index,
+                      onTap: () => navigationShell.goBranch(i,
+                          initialLocation: i == index),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NavItem extends StatelessWidget {
+  final IconData icon;
+  final IconData selectedIcon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  const _NavItem({
+    required this.icon,
+    required this.selectedIcon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color = selected ? Zc.accent : Zc.text3;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: Tooltip(
+        message: label,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(20),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 7),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(selected ? selectedIcon : icon, size: 21, color: color),
+                const SizedBox(height: 2),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 9.5,
+                    color: color,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 分支切换：极轻微上移，不使用透明度，避免透明页面叠层串画
 class _BranchFade extends StatefulWidget {
   final int index;
   final Widget child;
@@ -102,7 +170,7 @@ class _BranchFade extends StatefulWidget {
 class _BranchFadeState extends State<_BranchFade>
     with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 260), value: 1);
+      vsync: this, duration: const Duration(milliseconds: 240), value: 1);
 
   @override
   void didUpdateWidget(_BranchFade oldWidget) {
@@ -126,12 +194,9 @@ class _BranchFadeState extends State<_BranchFade>
       child: widget.child,
       builder: (context, child) {
         final v = Curves.easeOutCubic.transform(_c.value);
-        return Opacity(
-          opacity: 0.76 + 0.24 * v,
-          child: Transform.translate(
-            offset: Offset(0, 8 * (1 - v)),
-            child: child,
-          ),
+        return Transform.translate(
+          offset: Offset(0, 6 * (1 - v)),
+          child: child,
         );
       },
     );
