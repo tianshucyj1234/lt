@@ -10,6 +10,7 @@ import '../../core/db/zy_db.dart';
 import '../../core/memory/memory_service.dart';
 import '../../core/memory/memory_vector_service.dart';
 import '../../core/provider/provider_service.dart';
+import '../../core/settings/app_settings.dart';
 import '../../core/theme/zc.dart';
 import '../../core/ui/ai_core.dart';
 import '../../core/undo/undo_service.dart';
@@ -43,7 +44,9 @@ class _WbMsg {
 /// AI 工作台：多轮对话、本地检索引用、模型切换、历史持久化、可执行动作
 class AiWorkbenchPanel extends StatefulWidget {
   final bool compact;
-  const AiWorkbenchPanel({super.key, this.compact = false});
+  final VoidCallback? onChanged;
+  const AiWorkbenchPanel(
+      {super.key, this.compact = false, this.onChanged});
   @override
   State<AiWorkbenchPanel> createState() => _AiWorkbenchPanelState();
 }
@@ -129,6 +132,7 @@ class _AiWorkbenchPanelState extends State<AiWorkbenchPanel> {
       sources: sources,
       boardId: target,
     );
+    if (mounted) widget.onChanged?.call();
   }
 
   Future<void> _load() async {
@@ -244,6 +248,7 @@ class _AiWorkbenchPanelState extends State<AiWorkbenchPanel> {
       await sp.setString(_msgKey, jsonEncode(tail.map((e) => e.toJson()).toList()));
       if (_providerId != null) await sp.setString(_modelKey, _providerId!);
     } catch (_) {}
+    if (mounted) widget.onChanged?.call();
   }
 
   void _scrollToBottom() {
@@ -332,7 +337,7 @@ class _AiWorkbenchPanelState extends State<AiWorkbenchPanel> {
         providerId: pid,
         prompt: prompt,
         system:
-            '你是知忆的 AI 工作台，一个本地优先的第二大脑助手。回答要准确、简洁，优先给可执行步骤；不得编造本地资料里没有的事实。',
+            '你是${AppSettings.instance.homeName}的 AI 工作台，一个本地优先的第二大脑助手。回答要准确、简洁，优先给可执行步骤；不得编造本地资料里没有的事实。',
       )) {
         if (_cancel) {
           canceled = true;
@@ -522,7 +527,7 @@ class _AiWorkbenchPanelState extends State<AiWorkbenchPanel> {
         decoration: BoxDecoration(
           color: user
               ? Zc.accent.withOpacity(0.20)
-              : Colors.white.withOpacity(0.055),
+              : Colors.white.withOpacity(0.62),
           borderRadius: BorderRadius.only(
             topLeft: const Radius.circular(14),
             topRight: const Radius.circular(14),
@@ -532,7 +537,7 @@ class _AiWorkbenchPanelState extends State<AiWorkbenchPanel> {
           border: Border.all(
               color: user
                   ? Zc.accent.withOpacity(0.35)
-                  : Colors.white.withOpacity(0.10)),
+                  : Colors.white.withOpacity(0.85)),
         ),
         child: Column(
           crossAxisAlignment:
@@ -575,15 +580,22 @@ class _AiWorkbenchPanelState extends State<AiWorkbenchPanel> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.05),
+          color: Zc.inputFill,
           borderRadius: BorderRadius.circular(999),
           border: Border.all(color: Zc.line),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           const Icon(Icons.memory, size: 13, color: Zc.text2),
-          const SizedBox(width: 4),
-          Text(p?.name ?? '选择模型',
-              style: const TextStyle(fontSize: 11, color: Zc.text2)),
+          if (!widget.compact) ...[
+            const SizedBox(width: 4),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 92),
+              child: Text(p?.name ?? '选择模型',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 11, color: Zc.text2)),
+            ),
+          ],
           const Icon(Icons.arrow_drop_down, size: 16, color: Zc.text3),
         ]),
       ),
@@ -671,9 +683,9 @@ class _AiWorkbenchPanelState extends State<AiWorkbenchPanel> {
             Container(
               padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.035),
+                color: Colors.white.withOpacity(0.52),
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Colors.white.withOpacity(0.08)),
+                border: Border.all(color: Colors.white.withOpacity(0.82)),
               ),
               child: const Text(
                 '把目标或一问丢进来：我会先检索你的本地记忆与最近对话，再给出可执行回答；回答可以一键存为记忆或生成待办。也可以直接用 /待办、/记忆、/search、/help 调用本地工具。',
@@ -702,7 +714,7 @@ class _AiWorkbenchPanelState extends State<AiWorkbenchPanel> {
                               fontSize: 10.5,
                               color: _busy ? Zc.text3 : Zc.text2)),
                       side: BorderSide(color: Zc.line),
-                      backgroundColor: Colors.white.withOpacity(0.03),
+                      backgroundColor: Colors.white.withOpacity(0.46),
                       padding: const EdgeInsets.symmetric(horizontal: 4),
                     ))
                 .toList(),
@@ -745,7 +757,7 @@ class _AiWorkbenchPanelState extends State<AiWorkbenchPanel> {
                   hintText: '输入目标或问题…',
                   hintStyle: const TextStyle(fontSize: 12, color: Zc.text3),
                   filled: true,
-                  fillColor: Colors.white.withOpacity(0.05),
+                  fillColor: Zc.inputFill,
                   contentPadding:
                       const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
                   border: OutlineInputBorder(
