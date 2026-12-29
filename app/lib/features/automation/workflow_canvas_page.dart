@@ -658,6 +658,11 @@ class _WorkflowCanvasPageState extends State<WorkflowCanvasPage> {
                       child: Stack(
                         children: [
                           Positioned.fill(
+                            child: IgnorePointer(
+                              child: CustomPaint(painter: _WfGridPainter()),
+                            ),
+                          ),
+                          Positioned.fill(
                             child: CustomPaint(
                               painter: _EdgePainter(_nodes, _pos),
                             ),
@@ -738,4 +743,21 @@ class _EdgePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_EdgePainter old) => true;
+}
+
+
+class _WfGridPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()..color = Colors.white.withOpacity(0.05);
+    const step = 40.0;
+    for (double y = 0; y < size.height; y += step) {
+      for (double x = 0; x < size.width; x += step) {
+        canvas.drawCircle(Offset(x, y), 0.7, p);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_WfGridPainter old) => false;
 }
