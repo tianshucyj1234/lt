@@ -127,6 +127,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
         const SizedBox(height: 14),
         HoloPanel(
           highlight: true,
+          blur: true,
           padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
           child: Column(
             children: [
@@ -315,18 +316,29 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
         child: LayoutBuilder(
           builder: (context, c) {
             final wide = c.maxWidth >= 840;
-            return SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 110),
-              child: wide
-                  ? Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(child: main),
-                        const SizedBox(width: 18),
-                        SizedBox(width: 300, child: side),
-                      ],
-                    )
-                  : Column(children: [main, const SizedBox(height: 18), side]),
+            return Stack(
+              children: [
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: CustomPaint(
+                      painter: _ModuleLinksPainter(wide: wide),
+                    ),
+                  ),
+                ),
+                SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 110),
+                  child: wide
+                      ? Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: main),
+                            const SizedBox(width: 18),
+                            SizedBox(width: 300, child: side),
+                          ],
+                        )
+                      : Column(children: [main, const SizedBox(height: 18), side]),
+                ),
+              ],
             );
           },
         ),
