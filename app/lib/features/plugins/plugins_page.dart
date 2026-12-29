@@ -8,6 +8,7 @@ import '../../core/plugin/official_packs.dart';
 import '../../core/plugin/plugin_service.dart';
 import 'market_page.dart';
 import '../../core/theme/zc.dart';
+import '../../core/ui/exit_app.dart';
 import '../../widgets/zc_widgets.dart';
 
 class PluginsPage extends StatefulWidget {
@@ -121,7 +122,7 @@ class _PluginsPageState extends State<PluginsPage> {
       backgroundColor: Zc.bg1,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => DraggableScrollableSheet(
+      builder: (ctx) => ZySheetClose(child: DraggableScrollableSheet(
         expand: false,
         initialChildSize: 0.7,
         maxChildSize: 0.92,
@@ -155,7 +156,7 @@ class _PluginsPageState extends State<PluginsPage> {
             ),
           ],
         ),
-      ),
+      )),
     );
   }
 
@@ -285,7 +286,7 @@ class _PluginsPageState extends State<PluginsPage> {
                             shape: const RoundedRectangleBorder(
                                 borderRadius: BorderRadius.vertical(
                                     top: Radius.circular(24))),
-                            builder: (ctx) => ListView(
+                            builder: (ctx) => ZySheetClose(child: ListView(
                               shrinkWrap: true,
                               padding: const EdgeInsets.all(16),
                               children: [
@@ -329,7 +330,7 @@ class _PluginsPageState extends State<PluginsPage> {
                                     child: const Text('回滚到上一版本'),
                                   ),
                               ],
-                            ),
+                            )),
                           );
                         },
                         icon: const Icon(Icons.history, size: 18, color: Zc.text2),
