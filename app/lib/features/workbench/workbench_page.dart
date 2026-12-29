@@ -9,6 +9,7 @@ import '../../core/theme/zc.dart';
 import '../../core/ui/ai_core.dart';
 import '../../core/ui/holo_chart.dart';
 import '../../core/ui/holo_panel.dart';
+import '../../core/undo/undo_service.dart';
 import '../canvas/boards_page.dart';
 import '../onboarding/onboarding_page.dart';
 import '../chat/chat_page.dart';
@@ -34,6 +35,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
   void initState() {
     super.initState();
     _load();
+    UndoService.instance.addListener(_load);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) OnboardingPage.maybeShow(context);
     });
@@ -41,6 +43,7 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
 
   @override
   void dispose() {
+    UndoService.instance.removeListener(_load);
     _q.dispose();
     super.dispose();
   }
