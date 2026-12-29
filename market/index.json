@@ -1,6 +1,35 @@
 {
   "index_version": 1,
   "updated": "2026-12-29",
-  "note": "知忆插件市场静态索引。plugins 为空时市场页显示「市场里还没有插件」，不会伪造数据；发布插件时按 MarketService 的字段加入即可。",
-  "plugins": []
+  "note": "知忆插件市场静态索引：官方声明式模板插件；安装后在插件页启用（启用前会再次确认权限）。",
+  "plugins": [
+    {
+      "key": "official.bill_alert",
+      "name": "账单提醒",
+      "version": "1.0.0",
+      "type": "template",
+      "description": "通知里的账单/快递自动提取金额与单号，并提醒你",
+      "author": "official",
+      "permissions": [
+        "notifications"
+      ],
+      "download_url": "https://raw.githubusercontent.com/tianshucyj1234/lt/main/market/packs/official_bill_alert.zip",
+      "sha256": "1f6086b54de93e17fa1283cc17fe74718ef1bf5572b78d84c6840a0901eb3bcf",
+      "min_app_version": "0.1.0",
+      "rules": 1
+    },
+    {
+      "key": "official.webclip_note",
+      "name": "网页语义归档",
+      "version": "1.0.0",
+      "type": "template",
+      "description": "把网页剪藏内容归档到语义记忆",
+      "author": "official",
+      "permissions": [],
+      "download_url": "https://raw.githubusercontent.com/tianshucyj1234/lt/main/market/packs/official_webclip_note.zip",
+      "sha256": "68493f0a2079157b5618ef7fed97c82326b286228ccf5ce509c83c31ce1af6f4",
+      "min_app_version": "0.1.0",
+      "rules": 1
+    }
+  ]
 }
