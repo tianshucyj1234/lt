@@ -73,12 +73,67 @@ class ShellPage extends StatelessWidget {
                   ),
                 ),
                 const VerticalDivider(color: Zc.line, width: 1),
-                Expanded(child: navigationShell),
+                Expanded(
+                  child: _BranchFade(
+                    index: navigationShell.currentIndex,
+                    child: navigationShell,
+                  ),
+                ),
               ],
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+
+/// 底部/左侧分支切换的淡入+上移过渡；保留 navigationShell 的状态
+class _BranchFade extends StatefulWidget {
+  final int index;
+  final Widget child;
+  const _BranchFade({required this.index, required this.child});
+
+  @override
+  State<_BranchFade> createState() => _BranchFadeState();
+}
+
+class _BranchFadeState extends State<_BranchFade>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 260), value: 1);
+
+  @override
+  void didUpdateWidget(_BranchFade oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.index != widget.index) {
+      _c.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.of(context).disableAnimations) return widget.child;
+    return AnimatedBuilder(
+      animation: _c,
+      child: widget.child,
+      builder: (context, child) {
+        final v = Curves.easeOutCubic.transform(_c.value);
+        return Opacity(
+          opacity: 0.76 + 0.24 * v,
+          child: Transform.translate(
+            offset: Offset(0, 8 * (1 - v)),
+            child: child,
+          ),
+        );
+      },
     );
   }
 }
