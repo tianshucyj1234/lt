@@ -185,7 +185,7 @@ class _PluginsPageState extends State<PluginsPage> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 100),
         children: [
-          const Text('插件中心 · 官方优先 · 签名校验（本地导入与市场在下一批）',
+          const Text('插件中心 · 官方优先 · 本地导入 / 插件市场 / 签名校验均已接入',
               style: TextStyle(fontSize: 12, color: Zc.text2)),
           const SizedBox(height: 16),
           ZcSectionTitle('官方模板包', trailing: '${officialPacks.length} 个'),
@@ -224,7 +224,7 @@ class _PluginsPageState extends State<PluginsPage> {
           ZcSectionTitle('已装第三方插件', trailing: '${_plugins.length} 个'),
           if (_plugins.isEmpty)
             const ZcCard(
-              child: Text('还没有第三方插件。本地插件包的导入与签名校验在下一批接入。',
+              child: Text('还没有第三方插件。点右上角导入 zip，或去插件市场安装官方模板。',
                   style: TextStyle(fontSize: 12, color: Zc.text3)),
             )
           else
