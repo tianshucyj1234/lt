@@ -73,6 +73,46 @@ class _PluginsPageState extends State<PluginsPage> {
     }
   }
 
+  Future<bool?> _askPermissions(
+      String title, String hint, List<String> perms) {
+    return showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title, style: const TextStyle(fontSize: 15)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(hint,
+                style: const TextStyle(
+                    fontSize: 12, height: 1.5, color: Zc.text2)),
+            const SizedBox(height: 10),
+            if (perms.isEmpty)
+              const Text('（未声明显式权限）',
+                  style: TextStyle(fontSize: 12, color: Zc.text3)),
+            ...perms.map((p) => Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Row(children: [
+                    const Icon(Icons.check_circle_outline,
+                        size: 15, color: Zc.ok),
+                    const SizedBox(width: 6),
+                    Text(p, style: const TextStyle(fontSize: 12.5)),
+                  ]),
+                )),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('允许')),
+        ],
+      ),
+    );
+  }
+
   void _showManifest(OfficialPack p) {
     final json = const JsonEncoder.withIndent('  ').convert(p.manifest());
     showModalBottomSheet<void>(
