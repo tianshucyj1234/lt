@@ -8,6 +8,7 @@ import '../../core/db/zy_db.dart';
 import '../../core/memory/memory_service.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/zc.dart';
+import '../../core/ui/exit_app.dart';
 import '../../core/ui/holo_panel.dart';
 import '../../core/ui/zhiyi_core.dart';
 import '../../core/undo/undo_service.dart';
@@ -56,6 +57,19 @@ class _HomePageState extends State<HomePage>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduce = MediaQuery.of(context).disableAnimations ||
+        AppSettings.instance.minimalTheme;
+    if (reduce) {
+      _ambient.stop();
+      if (_ambient.value != 0) _ambient.value = 0;
+    } else if (!_ambient.isAnimating) {
+      _ambient.repeat();
+    }
+  }
+
+  @override
   void dispose() {
     UndoService.instance.removeListener(_load);
     AppSettings.instance.removeListener(_onProfile);
@@ -65,7 +79,16 @@ class _HomePageState extends State<HomePage>
   }
 
   void _onProfile() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    final reduce = MediaQuery.of(context).disableAnimations ||
+        AppSettings.instance.minimalTheme;
+    if (reduce) {
+      _ambient.stop();
+      if (_ambient.value != 0) _ambient.value = 0;
+    } else if (!_ambient.isAnimating) {
+      _ambient.repeat();
+    }
+    setState(() {});
   }
 
   void _load() {
@@ -136,7 +159,7 @@ class _HomePageState extends State<HomePage>
       _load();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('已记住。知忆会慢慢把它放进你的记忆里。')));
+            SnackBar(content: Text('已记住。${AppSettings.instance.homeName}会慢慢把它放进你的记忆里。')));
       }
     } catch (_) {
       if (mounted) {
@@ -174,64 +197,110 @@ class _HomePageState extends State<HomePage>
     ];
     await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) => SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
-          child: HoloPanel(
-            padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.auto_awesome, color: Zc.accent),
-                  title: const Text('AI 工作台', style: TextStyle(fontSize: 14)),
-                  subtitle: const Text('对话 · 会话 · 记忆轨迹',
-                      style: TextStyle(fontSize: 11, color: Zc.text2)),
-                  trailing: const Icon(Icons.chevron_right, color: Zc.text3),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _openWorkspace();
-                  },
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(ctx).height * 0.82),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+            child: HoloPanel(
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(children: [
+                      const Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.only(left: 6),
+                          child: Text('更多',
+                              style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600)),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: '关闭',
+                        onPressed: () => Navigator.pop(ctx),
+                        icon: const Icon(Icons.close,
+                            size: 20, color: Zc.text2),
+                      ),
+                    ]),
+                    const SizedBox(height: 2),
+                    ListTile(
+                      leading: const Icon(Icons.auto_awesome, color: Zc.accent),
+                      title: const Text('AI 工作台',
+                          style: TextStyle(fontSize: 14)),
+                      subtitle: const Text('对话 · 会话 · 记忆轨迹',
+                          style: TextStyle(fontSize: 11, color: Zc.text2)),
+                      trailing:
+                          const Icon(Icons.chevron_right, color: Zc.text3),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        _openWorkspace();
+                      },
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.search, color: Zc.text2),
+                      title: const Text('搜索与命令',
+                          style: TextStyle(fontSize: 14)),
+                      trailing:
+                          const Icon(Icons.chevron_right, color: Zc.text3),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        Navigator.of(context).push(MaterialPageRoute(
+                            builder: (_) => const CommandPalettePage()));
+                      },
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.tune, color: Zc.text2),
+                      title: const Text('主页外观与名称',
+                          style: TextStyle(fontSize: 14)),
+                      subtitle: const Text('头像 / 背景 / 名字 / 标语',
+                          style: TextStyle(fontSize: 11, color: Zc.text2)),
+                      trailing:
+                          const Icon(Icons.chevron_right, color: Zc.text3),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        _openProfile();
+                      },
+                    ),
+                    const Divider(color: Zc.line, height: 12),
+                    for (final n in nav)
+                      ListTile(
+                        dense: true,
+                        contentPadding:
+                            const EdgeInsets.symmetric(horizontal: 6),
+                        leading: Icon(n.$2, color: Zc.text2, size: 20),
+                        title:
+                            Text(n.$1, style: const TextStyle(fontSize: 13.5)),
+                        trailing: const Icon(Icons.chevron_right,
+                            color: Zc.text3, size: 18),
+                        onTap: () {
+                          Navigator.pop(ctx);
+                          context.go(n.$3);
+                        },
+                      ),
+                    const Divider(color: Zc.line, height: 12),
+                    ListTile(
+                      dense: true,
+                      contentPadding:
+                          const EdgeInsets.symmetric(horizontal: 6),
+                      leading: const Icon(Icons.power_settings_new,
+                          color: Zc.danger, size: 20),
+                      title: const Text('退出应用',
+                          style: TextStyle(fontSize: 13.5)),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        confirmExitApp(context);
+                      },
+                    ),
+                  ],
                 ),
-                ListTile(
-                  leading: const Icon(Icons.search, color: Zc.text2),
-                  title: const Text('搜索与命令', style: TextStyle(fontSize: 14)),
-                  trailing: const Icon(Icons.chevron_right, color: Zc.text3),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    Navigator.of(context).push(MaterialPageRoute(
-                        builder: (_) => const CommandPalettePage()));
-                  },
-                ),
-                ListTile(
-                  leading: const Icon(Icons.tune, color: Zc.text2),
-                  title: const Text('主页外观与名称',
-                      style: TextStyle(fontSize: 14)),
-                  subtitle: const Text('头像 / 背景 / 名字 / 标语',
-                      style: TextStyle(fontSize: 11, color: Zc.text2)),
-                  trailing: const Icon(Icons.chevron_right, color: Zc.text3),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    _openProfile();
-                  },
-                ),
-                const Divider(color: Zc.line, height: 12),
-                for (final n in nav)
-                  ListTile(
-                    dense: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 6),
-                    leading: Icon(n.$2, color: Zc.text2, size: 20),
-                    title: Text(n.$1, style: const TextStyle(fontSize: 13.5)),
-                    trailing:
-                        const Icon(Icons.chevron_right, color: Zc.text3, size: 18),
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      context.go(n.$3);
-                    },
-                  ),
-              ],
+              ),
             ),
           ),
         ),
@@ -263,16 +332,42 @@ class _HomePageState extends State<HomePage>
     );
   }
 
+  Widget _avatarWithEdit() {
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        _avatar(),
+        Positioned(
+          right: -2,
+          bottom: -2,
+          child: Container(
+            width: 18,
+            height: 18,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Zc.gold,
+              border: Border.all(color: Colors.white, width: 1.4),
+            ),
+            child: const Icon(Icons.edit, size: 10, color: Colors.white),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _header() {
     final name = AppSettings.instance.homeName;
     final slogan = AppSettings.instance.homeSlogan;
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 10, 8, 4),
       child: Row(children: [
-        GestureDetector(
-          onTap: _openProfile,
-          behavior: HitTestBehavior.opaque,
-          child: _avatar(),
+        Tooltip(
+          message: '点击更换头像与名称',
+          child: GestureDetector(
+            onTap: _openProfile,
+            behavior: HitTestBehavior.opaque,
+            child: _avatarWithEdit(),
+          ),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -307,6 +402,11 @@ class _HomePageState extends State<HomePage>
           onPressed: _openMenu,
           icon: const Icon(Icons.more_horiz, color: Zc.text2),
         ),
+        IconButton(
+          tooltip: '退出应用',
+          onPressed: () => confirmExitApp(context),
+          icon: const Icon(Icons.power_settings_new, color: Zc.text2),
+        ),
       ]),
     );
   }
@@ -317,9 +417,7 @@ class _HomePageState extends State<HomePage>
       onTap: _openWorkspace,
       behavior: HitTestBehavior.opaque,
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        LiangCore(
-          size: wide ? 190 : 168,
-        ),
+        ZhiyiCore(size: wide ? 190 : 168),
         const SizedBox(height: 12),
         Text('${name}核心',
             maxLines: 1,
@@ -657,14 +755,6 @@ class _HomePageState extends State<HomePage>
   }
 }
 
-/// 首页核心包装，便于以后按需替换
-class LiangCore extends StatelessWidget {
-  final double size;
-  const LiangCore({super.key, required this.size});
-  @override
-  Widget build(BuildContext context) => ZhiyiCore(size: size);
-}
-
 /// 首页玻璃记忆卡
 class _MemoryCard extends StatelessWidget {
   final IconData icon;
@@ -685,9 +775,20 @@ class _MemoryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(22),
-      child: BackdropFilter(
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 560),
+      curve: Curves.easeOutCubic,
+      builder: (context, v, child) => Opacity(
+        opacity: v,
+        child: Transform.translate(
+          offset: Offset(0, 14 * (1 - v)),
+          child: child,
+        ),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
         child: Material(
           color: Colors.transparent,
@@ -764,6 +865,7 @@ class _MemoryCard extends StatelessWidget {
           ),
         ),
       ),
+    ),
     );
   }
 }
