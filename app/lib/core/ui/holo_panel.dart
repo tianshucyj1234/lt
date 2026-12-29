@@ -71,6 +71,23 @@ class HoloPanel extends StatelessWidget {
               ),
             ),
           ),
+          Positioned(
+            top: 0,
+            left: radius * 1.1,
+            right: radius * 1.1,
+            child: IgnorePointer(
+              child: Container(
+                height: 1.1,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(colors: [
+                    Colors.transparent,
+                    Colors.white.withOpacity(0.55),
+                    Colors.transparent,
+                  ]),
+                ),
+              ),
+            ),
+          ),
           Padding(padding: padding, child: child),
         ],
       ),
@@ -122,6 +139,20 @@ class _MetalPainter extends CustomPainter {
     final rrect = RRect.fromRectAndRadius(rect, Radius.circular(radius));
     canvas.save();
     canvas.clipRRect(rrect);
+    // 左上高光（镜面反射）
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-0.45, -0.65),
+          radius: 0.95,
+          colors: [
+            Colors.white.withOpacity(0.13),
+            Colors.transparent,
+          ],
+          stops: const [0.0, 0.55],
+        ).createShader(rect),
+    );
     final line = Paint()..strokeWidth = 0.5;
     for (double y = 0; y < size.height; y += 2.5) {
       line.color = Colors.white.withOpacity((y ~/ 2.5) % 2 == 0 ? 0.010 : 0.004);
