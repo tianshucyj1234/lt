@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import '../ui/galaxy_background.dart';
 import 'zc.dart';
 
 ThemeData buildZcTheme({bool minimal = false}) {
-  const scheme = ColorScheme.dark(
+  const scheme = ColorScheme.light(
     primary: Zc.accent,
     onPrimary: Colors.white,
     secondary: Zc.accent2,
@@ -17,7 +19,7 @@ ThemeData buildZcTheme({bool minimal = false}) {
 
   return ThemeData(
     useMaterial3: true,
-    brightness: Brightness.dark,
+    brightness: Brightness.light,
     colorScheme: scheme,
     scaffoldBackgroundColor: Zc.bg0,
     canvasColor: Zc.bg0,
@@ -29,13 +31,42 @@ ThemeData buildZcTheme({bool minimal = false}) {
       surfaceTintColor: Colors.transparent,
       foregroundColor: Zc.text,
       centerTitle: false,
+      systemOverlayStyle: SystemUiOverlayStyle.dark,
       titleTextStyle: TextStyle(
         color: Zc.text,
         fontSize: 19,
         fontWeight: FontWeight.w600,
         letterSpacing: 0.2,
-        shadows: [Shadow(color: Color(0x556F8BFF), blurRadius: 12)],
       ),
+    ),
+    inputDecorationTheme: InputDecorationThemeData(
+      filled: true,
+      fillColor: Zc.inputFill,
+      hintStyle: const TextStyle(color: Zc.text3, fontSize: 12),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(Zc.radiusBtn),
+        borderSide: const BorderSide(color: Zc.line),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(Zc.radiusBtn),
+        borderSide: const BorderSide(color: Zc.line),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(Zc.radiusBtn),
+        borderSide: const BorderSide(color: Zc.accent, width: 1.2),
+      ),
+    ),
+    snackBarTheme: const SnackBarThemeData(
+      backgroundColor: Zc.text,
+      contentTextStyle: TextStyle(color: Colors.white, fontSize: 12.5),
+      behavior: SnackBarBehavior.floating,
+    ),
+    dialogTheme: const DialogThemeData(
+      backgroundColor: Zc.surf,
+      surfaceTintColor: Colors.transparent,
+      titleTextStyle: TextStyle(
+          color: Zc.text, fontSize: 15, fontWeight: FontWeight.w600),
+      contentTextStyle: TextStyle(color: Zc.text2, fontSize: 13, height: 1.5),
     ),
     textTheme: const TextTheme(
       headlineMedium: TextStyle(
@@ -66,7 +97,7 @@ ThemeData buildZcTheme({bool minimal = false}) {
   );
 }
 
-/// 电影感页面转场：淡入 + 轻微上移，曲线先快后慢，避免生硬闪切
+/// 页面转场：仅滑入 + 不透明玻璃背景，避免透明页面互相“串层”
 class _ZyPageTransitionsBuilder extends PageTransitionsBuilder {
   const _ZyPageTransitionsBuilder();
 
@@ -79,15 +110,24 @@ class _ZyPageTransitionsBuilder extends PageTransitionsBuilder {
       curve: Curves.easeOutCubic,
       reverseCurve: Curves.easeInCubic,
     );
-    return FadeTransition(
-      opacity: curved,
-      child: SlideTransition(
-        position: Tween<Offset>(
-          begin: const Offset(0.02, 0.025),
-          end: Offset.zero,
-        ).animate(curved),
-        child: child,
-      ),
+    final page = route.isFirst
+        ? child
+        : ColoredBox(
+            color: Zc.bg0,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                const GalaxyBackground(animate: false),
+                child,
+              ],
+            ),
+          );
+    return SlideTransition(
+      position: Tween<Offset>(
+        begin: const Offset(0.045, 0),
+        end: Offset.zero,
+      ).animate(curved),
+      child: page,
     );
   }
 }
