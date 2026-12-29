@@ -1,10 +1,13 @@
 package top.zhiyicy.zhiyi
 
+import android.Manifest
 import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.DocumentsContract
 import android.provider.Settings
@@ -18,6 +21,7 @@ class MainActivity : FlutterActivity() {
     private var channel: MethodChannel? = null
     private var folderResult: MethodChannel.Result? = null
     private var fileResult: MethodChannel.Result? = null
+    private var permResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -27,7 +31,19 @@ class MainActivity : FlutterActivity() {
                 "status" -> result.success(mapOf(
                     "notificationListener" to notifListenerEnabled(),
                     "overlay" to Settings.canDrawOverlays(this),
+                    "notifications" to hasNotifPermission(),
                 ))
+                "hasNotificationPermission" -> result.success(hasNotifPermission())
+                "requestNotificationPermission" -> {
+                    if (hasNotifPermission()) {
+                        result.success(true)
+                    } else {
+                        permResult?.success(false)
+                        permResult = result
+                        requestPermissions(
+                            arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7003)
+                    }
+                }
                 "openNotificationListener" -> {
                     startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                     result.success(true)
@@ -109,6 +125,29 @@ class MainActivity : FlutterActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleShare(intent)
+    }
+
+    private fun hasNotifPermission(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 7003) {
+            val r = permResult
+            permResult = null
+            r?.success(grantResults.isNotEmpty() &&
+                grantResults[0] == PackageManager.PERMISSION_GRANTED)
+        }
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
