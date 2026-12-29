@@ -109,9 +109,11 @@ CREATE INDEX IF NOT EXISTS idx_workflow_runs ON workflow_runs(workflow_id, start
 CREATE INDEX IF NOT EXISTS idx_oplog_ts ON oplog(ts DESC);
 CREATE INDEX IF NOT EXISTS idx_memories_fts ON memory_items(id);
 CREATE TABLE IF NOT EXISTS boards(id TEXT PRIMARY KEY, repo_id TEXT, name TEXT, description TEXT, created_ts INTEGER, updated_ts INTEGER);
-CREATE TABLE IF NOT EXISTS canvas_nodes(id TEXT PRIMARY KEY, board_id TEXT, repo_id TEXT, type TEXT, title TEXT, body TEXT, x REAL, y REAL, source_refs_json TEXT, created_ts INTEGER, updated_ts INTEGER);
+CREATE TABLE IF NOT EXISTS canvas_nodes(id TEXT PRIMARY KEY, board_id TEXT, repo_id TEXT, type TEXT, title TEXT, body TEXT, x REAL, y REAL, source_refs_json TEXT, group_id TEXT, created_ts INTEGER, updated_ts INTEGER);
 CREATE TABLE IF NOT EXISTS canvas_edges(id TEXT PRIMARY KEY, board_id TEXT, repo_id TEXT, from_id TEXT, to_id TEXT, rel TEXT, created_ts INTEGER);
+CREATE TABLE IF NOT EXISTS canvas_groups(id TEXT PRIMARY KEY, board_id TEXT, repo_id TEXT, name TEXT, created_ts INTEGER);
 CREATE INDEX IF NOT EXISTS idx_canvas_nodes ON canvas_nodes(board_id);
+CREATE INDEX IF NOT EXISTS idx_canvas_groups ON canvas_groups(board_id);
 CREATE INDEX IF NOT EXISTS idx_canvas_edges ON canvas_edges(board_id);
 ''');
 
@@ -126,6 +128,9 @@ CREATE INDEX IF NOT EXISTS idx_canvas_edges ON canvas_edges(board_id);
       'INSERT OR IGNORE INTO schema_migrations(version, applied, note) VALUES(?,?,?)',
       [1, now, 'initial schema'],
     );
+    try {
+      db.execute('ALTER TABLE canvas_nodes ADD COLUMN group_id TEXT');
+    } catch (_) {}
     _installFts(db);
     _seedBuiltinWorkflows(db, now);
   }
