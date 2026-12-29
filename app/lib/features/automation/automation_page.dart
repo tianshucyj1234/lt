@@ -28,13 +28,95 @@ class _AutomationPageState extends State<AutomationPage> {
     setState(() => _defs = list);
   }
 
-  static const _templates = <String>[
-    '验证码速取',
-    '截图报错诊断',
-    '语音纪要',
-    '网页 / PDF 剪藏',
-    '账单 · 快递 · 日程',
-  ];
+  static const _templates = <String, String>{
+    '验证码速取': 'builtin_verify_code',
+    '截图报错诊断': 'builtin_screenshot',
+    '语音纪要': 'builtin_voice_memo',
+    '网页剪藏': 'builtin_webclip',
+    'PDF 剪藏': 'builtin_pdf_clip',
+    '账单 / 快递 / 日程': 'builtin_bill_express',
+  };
+
+  Future<String?> _askName(String title, String hint) async {
+    final c = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title, style: const TextStyle(fontSize: 15)),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          decoration: InputDecoration(hintText: hint),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('创建')),
+        ],
+      ),
+    );
+    if (ok != true) return null;
+    final t = c.text.trim();
+    return t.isEmpty ? null : t;
+  }
+
+  Future<void> _openCanvas(String id, String name) async {
+    if (!mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => WorkflowCanvasPage(workflowId: id, name: name)));
+    _load();
+  }
+
+  Future<void> _newRule() async {
+    final name = await _askName('新建规则', '规则名字');
+    if (name == null) return;
+    try {
+      final id = ZyDb.instance.createWorkflow(
+        name: name,
+        dagJson:
+            '{"entry":"n1","nodes":[{"id":"n1","type":"extract","pattern":"(.+)","group":1,"as":"value","next":""}]}',
+      );
+      await _openCanvas(id, name);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('新建规则没成功')));
+    }
+  }
+
+  Future<void> _useTemplate(String label) async {
+    final src = _templates[label];
+    if (src == null) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('使用模板：$label', style: const TextStyle(fontSize: 15)),
+        content: const Text('会复制一份内置模板作为你的新规则，之后可在画布里修改。',
+            style: TextStyle(fontSize: 12.5, height: 1.6)),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('复制并使用')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      final name = '$label 副本';
+      final id = ZyDb.instance.duplicateWorkflow(src, name);
+      await _openCanvas(id, name);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('模板复制没成功')));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -43,6 +125,11 @@ class _AutomationPageState extends State<AutomationPage> {
       appBar: AppBar(
         title: const Text('自动化'),
         actions: [
+          IconButton(
+            tooltip: '新建规则',
+            onPressed: _newRule,
+            icon: const Icon(Icons.add, size: 22, color: Zc.text),
+          ),
           IconButton(
             tooltip: '运行历史',
             onPressed: () => Navigator.of(context).push(
@@ -63,15 +150,19 @@ class _AutomationPageState extends State<AutomationPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const ZcSectionTitle('官方模板包 · 5 个模板 / 6 个场景'),
-                  const Text('首批内置在本地，离线可用（接入后自动出现在这里）',
+                  const ZcSectionTitle('官方模板（点一下复制安装）'),
+                  const Text('内置 6 个模板，离线可用；点一下复制成你的规则，再在画布里改。',
                       style: TextStyle(fontSize: 11, color: Zc.text3)),
                   const SizedBox(height: 12),
                   Wrap(
                     spacing: 8,
                     runSpacing: 8,
-                    children: _templates
-                        .map((t) => ZcPill(t, color: Zc.accent))
+                    children: _templates.keys
+                        .map((t) => InkWell(
+                              borderRadius: BorderRadius.circular(99),
+                              onTap: () => _useTemplate(t),
+                              child: ZcPill(t, color: Zc.accent),
+                            ))
                         .toList(),
                   ),
                 ],
@@ -82,7 +173,7 @@ class _AutomationPageState extends State<AutomationPage> {
               const ZcEmptyState(
                 icon: Icons.auto_fix_high_outlined,
                 title: '还没有规则',
-                hint: '规则引擎（DAG）与可视化画布将在下一批接入\n届时会用模板 + 表单 + 试跑帮你搭第一条自动化',
+                hint: '点右上角 + 新建规则，或点上面的模板复制一份',
               )
             else ...[
               ZcSectionTitle('我的规则', trailing: '${_defs.length} 条'),
