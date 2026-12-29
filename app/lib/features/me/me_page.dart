@@ -3,6 +3,15 @@ import 'package:flutter/material.dart';
 import '../../core/db/zy_db.dart';
 import '../../core/theme/zc.dart';
 import '../../widgets/zc_widgets.dart';
+import '../canvas/boards_page.dart';
+import '../chat/chat_page.dart';
+import '../settings/model_settings_page.dart';
+import '../settings/permissions_page.dart';
+import '../backup/backup_page.dart';
+import '../repo/repos_page.dart';
+import '../report/report_page.dart';
+import '../settings/privacy_page.dart';
+import '../todo/todo_page.dart';
 
 class MePage extends StatefulWidget {
   const MePage({super.key});
@@ -19,6 +28,7 @@ class _MePageState extends State<MePage> {
     final memories = ZyDb.instance.countOf('memory_items');
     final workflows = ZyDb.instance.countOf('workflow_defs');
     final plugins = ZyDb.instance.countOf('plugins');
+    final todos = ZyDb.instance.countOf('todos');
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -73,6 +83,7 @@ class _MePageState extends State<MePage> {
                 _row('收件箱', '$cards'),
                 _row('记忆', '$memories'),
                 _row('规则', '$workflows'),
+                _row('待办', '$todos'),
                 _row('插件', '$plugins'),
                 const SizedBox(height: 6),
                 const Text('全部数据仅存本机（应用私有目录）；默认不上传。',
@@ -82,13 +93,126 @@ class _MePageState extends State<MePage> {
           ),
           const SizedBox(height: 18),
           ZcCard(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: Column(
+              children: [
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.checklist_outlined, color: Zc.accent),
+                  title: const Text('待办', style: TextStyle(fontSize: 14)),
+                  trailing: const Icon(Icons.chevron_right, color: Zc.text3),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const TodoPage())),
+                ),
+                const Divider(color: Zc.line, height: 1),
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.forum_outlined, color: Zc.cyan),
+                  title: const Text('问一句（可溯源）', style: TextStyle(fontSize: 14)),
+                  trailing: const Icon(Icons.chevron_right, color: Zc.text3),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const ChatPage())),
+                ),
+                const Divider(color: Zc.line, height: 1),
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.tune, color: Zc.accent2),
+                  title: const Text('权限与入口', style: TextStyle(fontSize: 14)),
+                  subtitle: const Text('分享 / 通知监听 / 悬浮球 / 语音',
+                      style: TextStyle(fontSize: 11, color: Zc.text2)),
+                  trailing: const Icon(Icons.chevron_right, color: Zc.text3),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const PermissionsPage())),
+                ),
+                const Divider(color: Zc.line, height: 1),
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.privacy_tip_outlined, color: Zc.ok),
+                  title: const Text('隐私与默认', style: TextStyle(fontSize: 14)),
+                  subtitle: const Text('仅本地模式 / 极简主题 / 云端调用记录',
+                      style: TextStyle(fontSize: 11, color: Zc.text2)),
+                  trailing: const Icon(Icons.chevron_right, color: Zc.text3),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const PrivacyPage())),
+                ),
+                const Divider(color: Zc.line, height: 1),
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.folder_outlined, color: Zc.accent),
+                  title: const Text('仓库与存储', style: TextStyle(fontSize: 14)),
+                  subtitle: const Text('多仓库 / 独立数据库 / 切换',
+                      style: TextStyle(fontSize: 11, color: Zc.text2)),
+                  trailing: const Icon(Icons.chevron_right, color: Zc.text3),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const ReposPage())),
+                ),
+                const Divider(color: Zc.line, height: 1),
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.inventory_2_outlined, color: Zc.warn),
+                  title: const Text('备份与恢复', style: TextStyle(fontSize: 14)),
+                  subtitle: const Text('导出 JSON / 从备份恢复（不含 Key）',
+                      style: TextStyle(fontSize: 11, color: Zc.text2)),
+                  trailing: const Icon(Icons.chevron_right, color: Zc.text3),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const BackupPage())),
+                ),
+                const Divider(color: Zc.line, height: 1),
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.summarize_outlined, color: Zc.accent),
+                  title: const Text('简报与周报', style: TextStyle(fontSize: 14)),
+                  subtitle: const Text('今日 / 本周统计，可 AI 总结',
+                      style: TextStyle(fontSize: 11, color: Zc.text2)),
+                  trailing: const Icon(Icons.chevron_right, color: Zc.text3),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const ReportPage())),
+                ),
+                const Divider(color: Zc.line, height: 1),
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.dashboard_customize_outlined,
+                      color: Zc.cyan),
+                  title: const Text('主题画布', style: TextStyle(fontSize: 14)),
+                  subtitle: const Text('主题 / 观点 / 素材：拖动、融合、关联',
+                      style: TextStyle(fontSize: 11, color: Zc.text2)),
+                  trailing: const Icon(Icons.chevron_right, color: Zc.text3),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const BoardsPage())),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          ZcCard(
+            child: ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.key_outlined, color: Zc.accent),
+              title: const Text('模型配置（BYOK）',
+                  style: TextStyle(fontSize: 14)),
+              subtitle: const Text('用你自己的 Key 接入模型；Key 只存本机',
+                  style: TextStyle(fontSize: 11, color: Zc.text2)),
+              trailing: const Icon(Icons.chevron_right, color: Zc.text3),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => const ModelSettingsPage())),
+            ),
+          ),
+          const SizedBox(height: 18),
+          ZcCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const ZcSectionTitle('即将接入'),
                 const Text(
-                  '模型配置（BYOK）、权限引导、多仓库、存储位置、备份导出、\n'
-                  '主题切换（全息 / 极简）、命令面板。',
+                  '画布节点编辑与连线、SAF 外置存储、云同步、命令面板、时间机器、Digest。',
                   style: TextStyle(fontSize: 12, height: 1.7, color: Zc.text2),
                 ),
               ],
