@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -90,6 +91,18 @@ class RssService {
 
   static String _strip(String s) =>
       s.replaceAll(RegExp(r'<[^>]+>'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+
+  static Timer? _timer;
+
+  /// 应用进程存活期间的定时抓取（每 3 小时；进程被杀后由下次打开续上）
+  static void startScheduler({Duration interval = const Duration(hours: 3)}) {
+    if (_timer != null) return;
+    _timer = Timer.periodic(interval, (_) async {
+      try {
+        if ((await feeds()).isNotEmpty) await fetchAll();
+      } catch (_) {}
+    });
+  }
 
   static Future<int> fetchAll() async {
     var total = 0;
