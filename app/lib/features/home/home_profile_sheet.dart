@@ -39,18 +39,27 @@ class _HomeProfileSheetState extends State<HomeProfileSheet> {
       path != null && path.isNotEmpty && File(path).existsSync();
 
   Future<String?> _pick(String slot) async {
-    final picked = await ImagePicker().pickImage(
-      source: ImageSource.gallery,
-      maxWidth: slot == 'cover' ? 2048 : 1024,
-      imageQuality: 86,
-    );
-    if (picked == null) return null;
-    final dir = await getApplicationSupportDirectory();
-    var ext = p.extension(picked.name).toLowerCase();
-    if (ext.isEmpty) ext = '.jpg';
-    final file = File(p.join(dir.path, 'home_${slot}_${DateTime.now().millisecondsSinceEpoch}$ext'));
-    await file.writeAsBytes(await picked.readAsBytes(), flush: true);
-    return file.path;
+    try {
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: slot == 'cover' ? 2048 : 1024,
+        imageQuality: 86,
+      );
+      if (picked == null) return null;
+      final dir = await getApplicationSupportDirectory();
+      var ext = p.extension(picked.name).toLowerCase();
+      if (ext.isEmpty) ext = '.jpg';
+      final file = File(p.join(dir.path,
+          'home_${slot}_${DateTime.now().millisecondsSinceEpoch}$ext'));
+      await file.writeAsBytes(await picked.readAsBytes(), flush: true);
+      return file.path;
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('没有选到图片，请检查相册权限后重试')));
+      }
+      return null;
+    }
   }
 
   Future<void> _save() async {
@@ -74,6 +83,22 @@ class _HomeProfileSheetState extends State<HomeProfileSheet> {
   }
 
   Future<void> _reset() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('恢复默认外观？'),
+        content: const Text('头像与背景将被移除，名称/标语恢复为默认值。'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('恢复默认')),
+        ],
+      ),
+    );
+    if (ok != true) return;
     await AppSettings.instance.setHomeProfile(
       name: '知忆',
       slogan: '知人间冷暖，忆大爱无疆',
@@ -87,7 +112,9 @@ class _HomeProfileSheetState extends State<HomeProfileSheet> {
 
   Widget _preview(String? path, {double? height, bool avatar = false}) {
     final child = _exists(path)
-        ? Image.file(File(path!), fit: BoxFit.cover)
+        ? Image.file(File(path!), fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) =>
+                avatar ? Image.asset('assets/app_icon.png', fit: BoxFit.cover) : const SizedBox.shrink())
         : (avatar
             ? Image.asset('assets/app_icon.png', fit: BoxFit.cover)
             : const Center(
@@ -128,8 +155,9 @@ class _HomeProfileSheetState extends State<HomeProfileSheet> {
                             fontSize: 17, fontWeight: FontWeight.w600)),
                   ),
                   IconButton(
+                    tooltip: '关闭',
                     onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close, size: 20),
+                    icon: const Icon(Icons.close, size: 20, color: Zc.text2),
                   ),
                 ]),
                 const SizedBox(height: 4),
