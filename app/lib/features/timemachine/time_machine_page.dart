@@ -135,8 +135,7 @@ class _TimeMachinePageState extends State<TimeMachinePage> {
               const SizedBox(height: 10),
               if (ops.isEmpty)
                 const ZcCard(
-                  child: Text('还没有可撤销的操作。
-去记忆、待办、规则里做一次改动再回来。',
+                  child: Text('还没有可撤销的操作。\n去记忆、待办、规则里做一次改动再回来。',
                       style: TextStyle(fontSize: 12, height: 1.6, color: Zc.text2)),
                 )
               else
@@ -183,8 +182,7 @@ class _TimeMachinePageState extends State<TimeMachinePage> {
               const SizedBox(height: 10),
               if (_files.isEmpty)
                 const ZcCard(
-                  child: Text('还没有恢复点。
-在备份页开启自动备份，或手动导出备份后，这里会出现时间点。',
+                  child: Text('还没有恢复点。\n在备份页开启自动备份，或手动导出备份后，这里会出现时间点。',
                       style: TextStyle(fontSize: 12, height: 1.6, color: Zc.text2)),
                 )
               else
