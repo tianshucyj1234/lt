@@ -13,6 +13,42 @@ import '../db/zy_db.dart';
 class PluginService {
   PluginService._();
 
+  /// 只读取 manifest（导入前的权限确认用）
+  static Future<Map<String, dynamic>?> peekZip(String path) async {
+    try {
+      final bytes = await File(path).readAsBytes();
+      final archive = ZipDecoder().decodeBytes(bytes);
+      for (final f in archive.files) {
+        if (f.isFile && p.basename(f.name) == 'manifest.json') {
+          final m = jsonDecode(utf8.decode(f.content as List<int>));
+          if (m is Map) return Map<String, dynamic>.from(m);
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  static Set<String> _requiredPermissions(Map manifest) {
+    final need = <String>{};
+    final rules = manifest['rules'];
+    if (rules is List) {
+      for (final r in rules) {
+        if (r is! Map) continue;
+        final dag = r['dag'];
+        if (dag is! Map) continue;
+        final nodes = dag['nodes'];
+        if (nodes is! List) continue;
+        for (final n in nodes) {
+          if (n is! Map) continue;
+          final t = '${n['type']}';
+          if (t == 'http') need.add('http.network');
+          if (t == 'notify') need.add('notifications');
+        }
+      }
+    }
+    return need;
+  }
+
   static Future<String> importZip(String path) async {
     final bytes = await File(path).readAsBytes();
     final Archive archive;
@@ -76,6 +112,29 @@ class PluginService {
         throw StateError('签名校验不通过');
       }
     }
+    final runtime = '${manifest['runtime'] ?? 'declarative'}';
+    if (runtime != 'declarative') {
+      throw StateError('不支持非声明式插件（runtime=$runtime）');
+    }
+    var totalSize = 0;
+    for (final f in archive.files) {
+      if (!f.isFile) continue;
+      final lower = f.name.toLowerCase();
+      if (RegExp(r'\.(so|dex|apk|jar|dll|exe)$').hasMatch(lower)) {
+        throw StateError('插件包不允许包含可执行文件');
+      }
+      totalSize += (f.content as List<int>).length;
+    }
+    if (totalSize > 10 * 1024 * 1024) {
+      throw StateError('插件包过大（上限 10MB）');
+    }
+    final needPerms = _requiredPermissions(manifest);
+    for (final need in needPerms) {
+      if (!perms.contains(need)) {
+        throw StateError('插件规则需要 $need 权限，但 manifest 未声明');
+      }
+    }
+
     final dir = await getApplicationSupportDirectory();
     final dest = Directory(p.join(dir.path, 'plugins', '${key}_$version'));
     if (await dest.exists()) await dest.delete(recursive: true);
@@ -152,6 +211,80 @@ class PluginService {
         if (await d.exists()) await d.delete(recursive: true);
       }
     } catch (_) {}
+  }
+
+  static List<Map<String, Object?>> versions(String key) {
+    final raw = ZyDb.instance.raw;
+    if (raw == null) return const [];
+    try {
+      return raw
+          .select(
+              'SELECT version, installed, ts FROM plugin_versions WHERE plugin_key=? ORDER BY ts DESC',
+              [key])
+          .map((r) => Map<String, Object?>.from(r))
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// 回滚到上一个已安装版本（需至少有 2 个版本记录）
+  static Future<void> rollback(String key) async {
+    final raw = ZyDb.instance.raw;
+    if (raw == null) return;
+    final rows = raw.select(
+        'SELECT * FROM plugin_versions WHERE plugin_key=? ORDER BY ts DESC',
+        [key]);
+    if (rows.length < 2) throw StateError('没有可回滚的旧版本');
+    final plugin = raw.select(
+        'SELECT version FROM plugins WHERE plugin_key=? LIMIT 1', [key]);
+    final current = plugin.isEmpty ? '' : '${plugin.first['version']}';
+    Map<String, Object?>? target;
+    for (final r in rows) {
+      if ('${r['version']}' != current) {
+        target = Map<String, Object?>.from(r);
+        break;
+      }
+    }
+    if (target == null) throw StateError('没有可回滚的旧版本');
+    Map manifest;
+    try {
+      manifest = Map.from(jsonDecode('${target['manifest_json']}'));
+    } catch (_) {
+      throw StateError('旧版本 manifest 损坏');
+    }
+    final perms = <String>[];
+    if (manifest['permissions'] is List) {
+      for (final x in manifest['permissions'] as List) {
+        perms.add('$x');
+      }
+    }
+    final now = DateTime.now().millisecondsSinceEpoch;
+    raw.execute(
+      'UPDATE plugins SET name=?, version=?, type=?, manifest_json=?, permissions_json=?, sha256=?, signature=?, enabled=0 WHERE plugin_key=?',
+      ['${manifest['name'] ?? ''}', '${target['version']}', '${manifest['type'] ?? 'template'}',
+       jsonEncode(manifest), jsonEncode(perms), '${target['sha256'] ?? ''}',
+       '${target['signature'] ?? ''}', key],
+    );
+    raw.execute('UPDATE plugin_versions SET installed=0 WHERE plugin_key=?', [key]);
+    raw.execute(
+        'UPDATE plugin_versions SET installed=1 WHERE plugin_key=? AND version=?',
+        [key, '${target['version']}']);
+    raw.execute("DELETE FROM workflow_defs WHERE id LIKE 'plugin_${key}_%'");
+    final rules = manifest['rules'];
+    if (rules is List) {
+      for (var i = 0; i < rules.length; i++) {
+        final r = rules[i];
+        if (r is! Map) continue;
+        raw.execute(
+          'INSERT OR REPLACE INTO workflow_defs(id, repo_id, name, enabled, version, dag_json, trigger_json, priority, created_ts, updated_ts) '
+          'VALUES(?,?,?,?,?,?,?,?,?,?)',
+          ['plugin_${key}_$i', ZyDb.instance.repoId, '${r['name'] ?? '${manifest['name']} 规则'}', 1,
+           1, jsonEncode(r['dag'] ?? {}), jsonEncode(r['trigger'] ?? {}),
+           (r['priority'] as num?)?.toInt() ?? 0, now, now],
+        );
+      }
+    }
   }
 
   static Future<void> removeFiles(String key, String version) async {
