@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/theme/zc.dart';
 
-/// 卡片（玻璃表面公式的简化实现：无实时模糊）
+/// 卡片（渐变玻璃表面，统一的电影感层）
 class ZcCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -23,14 +23,32 @@ class ZcCard extends StatelessWidget {
       margin: margin,
       padding: padding,
       decoration: BoxDecoration(
-        color: color ?? Zc.surf,
+        color: color,
+        gradient: color == null
+            ? LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Colors.white.withOpacity(0.055),
+                  Zc.surf.withOpacity(0.93),
+                ],
+                stops: const [0.0, 0.35],
+              )
+            : null,
         borderRadius: BorderRadius.circular(Zc.radiusCard),
-        border: Border.all(color: Zc.line),
+        border: Border.all(
+            color: color == null ? Colors.white.withOpacity(0.11) : Zc.line),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.28),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
+            color: Colors.black.withOpacity(0.34),
+            blurRadius: 28,
+            offset: const Offset(0, 12),
+          ),
+          BoxShadow(
+            color: Zc.accent.withOpacity(0.045),
+            blurRadius: 30,
+            spreadRadius: -8,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
@@ -60,7 +78,17 @@ class ZcEmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 40, color: Zc.text3),
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(colors: [
+                  Zc.accent.withOpacity(0.16),
+                  Colors.transparent,
+                ]),
+              ),
+              child: Icon(icon, size: 40, color: Zc.text3),
+            ),
             const SizedBox(height: 16),
             Text(title,
                 textAlign: TextAlign.center,
