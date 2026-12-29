@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/backup/backup_service.dart';
 import '../../core/platform/platform_bridge.dart';
+import '../../core/settings/app_settings.dart';
 import '../../core/sync/webdav_service.dart';
 import '../../core/repo/repo_service.dart';
 import '../../core/theme/zc.dart';
@@ -22,6 +23,8 @@ class _BackupPageState extends State<BackupPage> {
   List<File> _files = const [];
   Map<String, String>? _saf;
   Map<String, String>? _webdav;
+  bool _autoBackup = false;
+  bool _autoWebdav = false;
   bool _busy = false;
 
   @override
@@ -30,6 +33,78 @@ class _BackupPageState extends State<BackupPage> {
     _load();
     _loadSaf();
     _loadWebdav();
+    _loadAuto();
+  }
+
+  Future<void> _loadAuto() async {
+    final w = await WebDavService.autoEnabled();
+    if (!mounted) return;
+    setState(() {
+      _autoBackup = AppSettings.instance.autoBackup;
+      _autoWebdav = w;
+    });
+  }
+
+  Future<String?> _askPass(String title) async {
+    final c = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title, style: const TextStyle(fontSize: 15)),
+        content: TextField(
+          controller: c,
+          obscureText: true,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: '口令（至少 4 位）'),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('确定')),
+        ],
+      ),
+    );
+    if (ok != true) return null;
+    final pass = c.text;
+    if (pass.length < 4) return null;
+    return pass;
+  }
+
+  Future<void> _exportEncrypted() async {
+    final pass = await _askPass('加密导出（记住口令）');
+    if (pass == null) return;
+    try {
+      final content = await BackupService.exportEncryptedJson(pass);
+      final name = 'zhiyi-backup-enc-${DateTime.now().millisecondsSinceEpoch}.json';
+      final f = await BackupService.saveLocal(name, content);
+      await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('已加密导出：${f.path}')));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('加密导出没成功')));
+    }
+  }
+
+  Future<void> _importRaw(String raw) async {
+    if (BackupService.isEncrypted(raw)) {
+      final pass = await _askPass('输入解密口令');
+      if (pass == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('没有输入口令或口令太短')));
+        }
+        return;
+      }
+      await BackupService.importEncryptedJson(raw, pass);
+    } else {
+      await BackupService.importJsonString(raw);
+    }
   }
 
   Future<void> _loadWebdav() async {
@@ -82,7 +157,27 @@ class _BackupPageState extends State<BackupPage> {
   Future<void> _webdavUpload() async {
     try {
       final content = await BackupService.exportJsonString();
-      final r = await WebDavService.upload(content);
+      var r = await WebDavService.upload(content);
+      if (!r.ok && r.data == 'conflict') {
+        if (!mounted) return;
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('云端备份更新'),
+            content: const Text('云端有比上次同步更新的备份。继续上传会覆盖云端，确定吗？'),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('取消')),
+              FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('覆盖上传')),
+            ],
+          ),
+        );
+        if (ok != true) return;
+        r = await WebDavService.upload(content, force: true);
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(r.ok ? '已上传到云端' : (r.error ?? '上传失败'))));
@@ -113,7 +208,7 @@ class _BackupPageState extends State<BackupPage> {
       );
       if (ok != true) return;
       try {
-        await BackupService.importJsonString(r.data!);
+        await _importRaw(r.data!);
         RepoService.instance.bump();
       } catch (_) {
         if (!mounted) return;
@@ -148,7 +243,7 @@ class _BackupPageState extends State<BackupPage> {
     );
     if (ok != true) return;
     try {
-      await BackupService.importJsonString(r['content']!);
+      await _importRaw(r['content']!);
       RepoService.instance.bump();
     } catch (_) {
       if (!mounted) return;
@@ -242,7 +337,7 @@ class _BackupPageState extends State<BackupPage> {
     );
     if (ok != true) return;
     try {
-      await BackupService.importFile(f);
+      await _importRaw(await f.readAsString());
       RepoService.instance.bump();
     } catch (_) {
       if (!mounted) return;
@@ -267,6 +362,42 @@ class _BackupPageState extends State<BackupPage> {
       ),
       body: Column(
         children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+            child: ZcCard(
+              padding: const EdgeInsets.symmetric(vertical: 2),
+              child: Column(
+                children: [
+                  SwitchListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+                    title: const Text('每日自动备份（打开应用时）',
+                        style: TextStyle(fontSize: 13.5)),
+                    subtitle: const Text('24 小时内只备一次；保存到本机 zhiyi_backups/',
+                        style: TextStyle(fontSize: 10.5, color: Zc.text2)),
+                    value: _autoBackup,
+                    onChanged: (v) async {
+                      await AppSettings.instance.setAutoBackup(v);
+                      _loadAuto();
+                    },
+                  ),
+                  const Divider(color: Zc.line, height: 1),
+                  SwitchListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+                    title: const Text('每日自动上传到 WebDAV（打开应用时）',
+                        style: TextStyle(fontSize: 13.5)),
+                    subtitle: const Text('云端有更新时自动跳过，不覆盖',
+                        style: TextStyle(fontSize: 10.5, color: Zc.text2)),
+                    value: _autoWebdav,
+                    onChanged: (v) async {
+                      await WebDavService.setAuto(v);
+                      _loadAuto();
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
             child: ZcCard(
@@ -383,6 +514,17 @@ class _BackupPageState extends State<BackupPage> {
                   ),
                 ),
               ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                onPressed: _exportEncrypted,
+                icon: const Icon(Icons.lock_outline, size: 16),
+                label: const Text('加密导出（口令）', style: TextStyle(fontSize: 12)),
+              ),
             ),
           ),
           const Padding(
