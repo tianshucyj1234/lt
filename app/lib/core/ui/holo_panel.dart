@@ -1,14 +1,17 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 
 import '../theme/zc.dart';
 
-/// 全息玻璃面板（表面公式 + 拉丝金属边 + 高光）
+/// 全息玻璃面板：液态玻璃模糊（可选）+ 拉丝金属边 + 高光 + 低对比阴影
 class HoloPanel extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
   final VoidCallback? onTap;
   final bool highlight;
   final double radius;
+  final bool blur;
 
   const HoloPanel({
     super.key,
@@ -17,49 +20,134 @@ class HoloPanel extends StatelessWidget {
     this.onTap,
     this.highlight = false,
     this.radius = 22,
+    this.blur = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final inner = Container(
-      padding: padding,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(radius),
-        border: Border.all(
-            color: highlight
-                ? Zc.accent.withOpacity(0.45)
-                : Colors.white.withOpacity(0.10)),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
+    final borderColor = highlight
+        ? Zc.accent.withOpacity(0.45)
+        : Colors.white.withOpacity(0.12);
+    final gradientColors = blur
+        ? [
+            Colors.white.withOpacity(0.14),
+            Colors.white.withOpacity(0.05),
+            Zc.surf.withOpacity(0.58),
+          ]
+        : [
             Colors.white.withOpacity(0.10),
             Colors.white.withOpacity(0.04),
             Zc.surf.withOpacity(0.92),
-          ],
+          ];
+    final shadows = [
+      BoxShadow(
+          color: Colors.black.withOpacity(0.45),
+          blurRadius: 28,
+          offset: const Offset(0, 12)),
+      BoxShadow(
+          color: Zc.accent.withOpacity(highlight ? 0.16 : 0.05),
+          blurRadius: 34,
+          spreadRadius: -6,
+          offset: const Offset(0, 6)),
+    ];
+
+    final surface = Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: borderColor),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: gradientColors,
           stops: const [0.0, 0.18, 0.55],
         ),
-        boxShadow: [
-          BoxShadow(
-              color: Colors.black.withOpacity(0.45),
-              blurRadius: 28,
-              offset: const Offset(0, 12)),
-          BoxShadow(
-              color: Zc.accent.withOpacity(highlight ? 0.16 : 0.05),
-              blurRadius: 34,
-              spreadRadius: -6,
-              offset: const Offset(0, 6)),
+      ),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: IgnorePointer(
+              child: CustomPaint(
+                painter: _MetalPainter(radius: radius, highlight: highlight),
+              ),
+            ),
+          ),
+          Padding(padding: padding, child: child),
         ],
       ),
-      child: child,
     );
-    if (onTap == null) return inner;
+
+    Widget panel;
+    if (blur) {
+      panel = Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(radius),
+          boxShadow: shadows,
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(radius),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+            child: surface,
+          ),
+        ),
+      );
+    } else {
+      panel = Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(radius),
+          boxShadow: shadows,
+        ),
+        child: surface,
+      );
+    }
+
+    if (onTap == null) return panel;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: inner,
+      child: panel,
     );
   }
+}
+
+/// 拉丝金属：细密横向拉丝 + 带高光的金属边框
+class _MetalPainter extends CustomPainter {
+  final double radius;
+  final bool highlight;
+  _MetalPainter({required this.radius, required this.highlight});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final rrect = RRect.fromRectAndRadius(rect, Radius.circular(radius));
+    canvas.save();
+    canvas.clipRRect(rrect);
+    final line = Paint()..strokeWidth = 0.5;
+    for (double y = 0; y < size.height; y += 2.5) {
+      line.color = Colors.white.withOpacity((y ~/ 2.5) % 2 == 0 ? 0.010 : 0.004);
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), line);
+    }
+    final border = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Colors.white.withOpacity(0.55),
+          Colors.white.withOpacity(0.08),
+          Zc.accent.withOpacity(highlight ? 0.55 : 0.22),
+          Colors.white.withOpacity(0.32),
+        ],
+        stops: const [0.0, 0.38, 0.7, 1.0],
+      ).createShader(rect);
+    canvas.drawRRect(rrect.deflate(0.7), border);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_MetalPainter old) =>
+      old.highlight != highlight || old.radius != radius;
 }
 
 /// 小徽标
