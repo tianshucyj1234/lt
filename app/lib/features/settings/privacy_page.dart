@@ -80,6 +80,20 @@ class _PrivacyPageState extends State<PrivacyPage> {
                     SwitchListTile(
                       contentPadding:
                           const EdgeInsets.symmetric(horizontal: 12),
+                      title: const Text('每日简报通知（打开 App 时）',
+                          style: TextStyle(fontSize: 14)),
+                      subtitle: const Text(
+                          '每天第一次打开 App 时发一条本地通知；周一发本周简报。需系统通知权限',
+                          style: TextStyle(fontSize: 11, color: Zc.text2)),
+                      value: settings.autoBrief,
+                      onChanged: (v) {
+                        settings.setAutoBrief(v);
+                      },
+                    ),
+                    const Divider(color: Zc.line, height: 1),
+                    SwitchListTile(
+                      contentPadding:
+                          const EdgeInsets.symmetric(horizontal: 12),
                       title: const Text('剪贴板监听（仅前台）',
                           style: TextStyle(fontSize: 14)),
                       subtitle: const Text(
