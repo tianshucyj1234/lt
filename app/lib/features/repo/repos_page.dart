@@ -37,6 +37,69 @@ class _ReposPageState extends State<ReposPage> {
         .showSnackBar(SnackBar(content: Text('已选择外部文件夹：${s['name']}')));
   }
 
+  Future<String?> _askPass() async {
+    final c = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('仓库导出口令（可留空）'),
+        content: TextField(
+          controller: c,
+          obscureText: true,
+          autofocus: true,
+          decoration: const InputDecoration(
+              hintText: '留空 = 不加密；至少 4 位 = AES-GCM 加密'),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('继续')),
+        ],
+      ),
+    );
+    if (ok != true) return null;
+    final pass = c.text;
+    if (pass.isEmpty && c.text.isEmpty) return '';
+    if (pass.length < 4) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('口令至少 4 位；不想加密就留空')));
+      }
+      return null;
+    }
+    return pass;
+  }
+
+  Future<String?> _askPassRequired() async {
+    final c = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('输入仓库口令'),
+        content: TextField(
+          controller: c,
+          obscureText: true,
+          autofocus: true,
+          decoration: const InputDecoration(hintText: '导出时设置的口令'),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('确定')),
+        ],
+      ),
+    );
+    if (ok != true) return null;
+    final p = c.text;
+    return p.isEmpty ? null : p;
+  }
+
   Future<void> _exportRepo() async {
     if (_saf == null) {
       final s = await PlatformBridge.pickFolder();
@@ -50,14 +113,19 @@ class _ReposPageState extends State<ReposPage> {
     final rawName = (repo['name'] ?? '仓库').replaceAll(
         RegExp(r'[^0-9A-Za-z\u4e00-\u9fa5_-]+'), '_');
     final name = 'zhiyi-repo-$rawName-${DateTime.now().millisecondsSinceEpoch}.json';
+    final pass = await _askPass();
+    if (pass == null) return;
+    if (!mounted) return;
     try {
-      final json = await BackupService.exportJsonString();
+      final json = pass.isEmpty
+          ? await BackupService.exportJsonString()
+          : await BackupService.exportEncryptedJson(pass);
       final uri = await PlatformBridge.writeTextToSaf(name, json);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(uri == null
               ? '写入外部文件夹失败，检查授权'
-              : '已导出当前仓库：$name')));
+              : '已导出当前仓库${pass.isEmpty ? '' : '（已加密）'}：$name')));
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -72,10 +140,17 @@ class _ReposPageState extends State<ReposPage> {
     final defaultName = (f['name'] ?? '导入的仓库')
         .replaceAll(RegExp(r'\.(json|txt)$'), '')
         .replaceAll('zhiyi-repo-', '');
+    var pass = '';
+    if (BackupService.isEncrypted(f['content']!)) {
+      final p = await _askPassRequired();
+      if (p == null) return;
+      pass = p;
+    }
     final name = await _askName('导入的仓库名称', defaultName);
     if (name == null) return;
     try {
-      await RepoService.instance.importRepo(name, f['content']!);
+      await RepoService.instance.importRepo(name, f['content']!,
+          pass: pass.isEmpty ? null : pass);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
