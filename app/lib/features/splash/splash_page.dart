@@ -72,7 +72,11 @@ class _SplashPageState extends State<SplashPage>
                 Transform.scale(
                   scale: 1.04 - 0.04 * Curves.easeOutCubic.transform(t),
                   child: Center(
-                    child: Column(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Opacity(
@@ -90,6 +94,9 @@ class _SplashPageState extends State<SplashPage>
                             offset: Offset(0, 16 * (1 - titleIn)),
                             child: Text(
                               brand,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
                               style: const TextStyle(
                                 fontSize: 38,
                                 letterSpacing: 10,
@@ -111,6 +118,8 @@ class _SplashPageState extends State<SplashPage>
                             offset: Offset(0, 12 * (1 - sloganIn)),
                             child: Text(
                               slogan,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                               textAlign: TextAlign.center,
                               style: const TextStyle(
                                 fontSize: 14,
@@ -122,6 +131,8 @@ class _SplashPageState extends State<SplashPage>
                           ),
                         ),
                       ],
+                    ),
+                    ),
                     ),
                   ),
                 ),
