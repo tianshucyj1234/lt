@@ -162,10 +162,10 @@ jobs:
 
       - name: 重命名产物
         if: github.event.inputs.package == 'true'
-        run: cp app/build/app/outputs/flutter-apk/app-release.apk zhiyi-v0.1.${{ github.run_number }}.apk
+        run: cp app/build/app/outputs/flutter-apk/app-release.apk "知忆-v0.1.${{ github.run_number }}.apk"
 
       - uses: actions/upload-artifact@v4
         if: github.event.inputs.package == 'true'
         with:
-          name: zhiyi-apk-${{ github.run_number }}
-          path: zhiyi-v0.1.${{ github.run_number }}.apk
+          name: 知忆-${{ github.run_number }}
+          path: 知忆-v0.1.${{ github.run_number }}.apk
