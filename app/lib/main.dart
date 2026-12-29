@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/db/zy_db.dart';
+import 'core/repo/repo_service.dart';
+import 'core/settings/app_settings.dart';
 import 'app.dart';
 
 Future<void> main() async {
@@ -14,6 +16,10 @@ Future<void> main() async {
   } catch (e) {
     dbError = '$e';
   }
+  try {
+    await AppSettings.instance.load();
+    await RepoService.instance.load();
+  } catch (_) {}
   runApp(ProviderScope(
     child: ZhiyiApp(dbReady: ready, dbError: dbError),
   ));
