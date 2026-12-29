@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../core/db/zy_db.dart';
+import '../../core/rule/rule_engine.dart';
 import '../../core/theme/zc.dart';
 import '../runs/run_history_page.dart';
 
@@ -28,7 +29,7 @@ class _WorkflowCanvasPageState extends State<WorkflowCanvasPage> {
 
   static const nodeTypes = [
     'extract', 'condition', 'memory', 'summary', 'todo', 'ai',
-    'diagnose', 'todosFromText', 'stop'
+    'diagnose', 'todosFromText', 'notify', 'http', 'confirm', 'file', 'stop'
   ];
 
   @override
@@ -179,8 +180,15 @@ class _WorkflowCanvasPageState extends State<WorkflowCanvasPage> {
   void _saveDag() {
     final dag = _dag;
     if (dag == null) return;
+    final cyc = RuleEngine.findCycle(dag);
     ZyDb.instance.saveWorkflowDag(widget.workflowId, jsonEncode(dag));
     _load();
+    if (cyc.isNotEmpty) {
+      try {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('提示：规则有环路（${cyc.join(' → ')}），运行时会直接判失败')));
+      } catch (_) {}
+    }
   }
 
   List<Map<String, dynamic>> _dagNodes() {
@@ -212,6 +220,17 @@ class _WorkflowCanvasPageState extends State<WorkflowCanvasPage> {
         return {'id': id, 'type': 'diagnose', 'next': '', 'onError': ''};
       case 'todosFromText':
         return {'id': id, 'type': 'todosFromText', 'field': 'ai', 'next': ''};
+      case 'notify':
+        return {'id': id, 'type': 'notify', 'title': '知忆提醒',
+                'body': '{{event.original_text}}', 'next': ''};
+      case 'http':
+        return {'id': id, 'type': 'http', 'url': '', 'method': 'GET',
+                'headers': {}, 'body': '', 'as': 'http', 'next': '', 'onError': ''};
+      case 'confirm':
+        return {'id': id, 'type': 'confirm', 'text': '需要你确认', 'next': ''};
+      case 'file':
+        return {'id': id, 'type': 'file', 'name': 'note.txt',
+                'content': '{{event.original_text}}', 'next': ''};
       default:
         return {'id': id, 'type': 'stop'};
     }
@@ -514,10 +533,12 @@ class _WorkflowCanvasPageState extends State<WorkflowCanvasPage> {
             onSelected: (v) {
               if (v == 'add') _addNode();
               if (v == 'link') _connect();
+              if (v == 'dry') _dryRunDialog();
             },
             itemBuilder: (ctx) => const [
               PopupMenuItem(value: 'add', child: Text('添加节点')),
               PopupMenuItem(value: 'link', child: Text('连线')),
+              PopupMenuItem(value: 'dry', child: Text('试跑（不落库）')),
             ],
           ),
           IconButton(
