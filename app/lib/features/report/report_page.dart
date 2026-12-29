@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/db/zy_db.dart';
 import '../../core/provider/provider_service.dart';
+import '../../core/settings/app_settings.dart';
 import '../../core/theme/zc.dart';
 import '../../widgets/zc_widgets.dart';
 
@@ -132,7 +133,7 @@ class _ReportPageState extends State<ReportPage> {
         providerId: pid,
         prompt: '请把下面这份本地统计整理成简短、好读的中文${_weekly ? '周报' : '今日简报'}，'
             '突出重点与下一步建议，不要编造数据：\n\n$md',
-        system: '你是知忆的简报助手。只依据给定数据，简洁、可执行。',
+        system: '你是${AppSettings.instance.homeName}的简报助手。只依据给定数据，简洁、可执行。',
       );
       if (!mounted) return;
       setState(() {
