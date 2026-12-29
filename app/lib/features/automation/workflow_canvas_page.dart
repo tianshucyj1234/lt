@@ -555,14 +555,24 @@ class _WorkflowCanvasPageState extends State<WorkflowCanvasPage> {
       width: 166,
       padding: const EdgeInsets.fromLTRB(12, 8, 10, 8),
       decoration: BoxDecoration(
-        color: Zc.surfHi.withOpacity(0.96),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withOpacity(0.45)),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [color.withOpacity(0.20), Zc.surfHi.withOpacity(0.96)],
+          stops: const [0.0, 0.55],
+        ),
+        border: Border.all(color: color.withOpacity(0.55)),
         boxShadow: [
           BoxShadow(
-              color: Colors.black.withOpacity(0.3),
-              blurRadius: 14,
-              offset: const Offset(0, 6)),
+              color: color.withOpacity(0.22),
+              blurRadius: 18,
+              spreadRadius: -4,
+              offset: const Offset(0, 4)),
+          BoxShadow(
+              color: Colors.black.withOpacity(0.38),
+              blurRadius: 16,
+              offset: const Offset(0, 8)),
         ],
       ),
       child: Row(
@@ -693,6 +703,11 @@ class _EdgePainter extends CustomPainter {
       ..color = Zc.accent.withOpacity(0.55)
       ..strokeWidth = 1.4
       ..style = PaintingStyle.stroke;
+    final glow = Paint()
+      ..color = Zc.accent.withOpacity(0.16)
+      ..strokeWidth = 4.5
+      ..style = PaintingStyle.stroke
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5);
     for (final entry in nodes.entries) {
       final from = pos[entry.key];
       if (from == null) continue;
@@ -708,8 +723,15 @@ class _EdgePainter extends CustomPainter {
         final path = Path()
           ..moveTo(a.dx, a.dy)
           ..cubicTo(midX, a.dy, midX, b.dy, b.dx, b.dy);
+        canvas.drawPath(path, glow);
         canvas.drawPath(path, paint);
         canvas.drawCircle(b, 2.4, Paint()..color = Zc.accent);
+        canvas.drawCircle(
+            b,
+            5,
+            Paint()
+              ..color = Zc.accent.withOpacity(0.18)
+              ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
       }
     }
   }
