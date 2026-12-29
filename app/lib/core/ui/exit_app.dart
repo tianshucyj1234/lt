@@ -48,9 +48,9 @@ class ZySheetClose extends StatelessWidget {
             elevation: 0,
             child: IconButton(
               tooltip: '关闭',
-              constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+              constraints: const BoxConstraints.tightFor(width: 40, height: 40),
               padding: EdgeInsets.zero,
-              icon: const Icon(Icons.close, size: 18, color: Zc.text2),
+              icon: const Icon(Icons.close, size: 19, color: Zc.text2),
               onPressed: () => Navigator.of(context).maybePop(),
             ),
           ),
