@@ -175,6 +175,104 @@ class CanvasService {
     );
   }
 
+  static List<Map<String, Object?>> groups(String boardId) {
+    final raw = _db.raw;
+    if (raw == null) return const [];
+    try {
+      return raw
+          .select(
+              'SELECT * FROM canvas_groups WHERE board_id=? AND repo_id=? ORDER BY created_ts ASC',
+              [boardId, _db.repoId])
+          .map((r) => Map<String, Object?>.from(r))
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  static String createGroup(String boardId, String name, List<String> nodeIds) {
+    final raw = _db.raw!;
+    final gid = _db.newId('grp');
+    final now = DateTime.now().millisecondsSinceEpoch;
+    raw.execute(
+      'INSERT INTO canvas_groups(id, board_id, repo_id, name, created_ts) VALUES(?,?,?,?,?)',
+      [gid, boardId, _db.repoId, name, now],
+    );
+    for (final id in nodeIds) {
+      raw.execute(
+          'UPDATE canvas_nodes SET group_id=? WHERE id=? AND board_id=?',
+          [gid, id, boardId]);
+    }
+    return gid;
+  }
+
+  static void deleteGroup(String gid) {
+    final raw = _db.raw;
+    if (raw == null) return;
+    raw.execute('UPDATE canvas_nodes SET group_id=NULL WHERE group_id=?', [gid]);
+    raw.execute('DELETE FROM canvas_groups WHERE id=? AND repo_id=?',
+        [gid, _db.repoId]);
+  }
+
+  static void renameGroup(String gid, String name) {
+    final raw = _db.raw;
+    if (raw == null) return;
+    raw.execute('UPDATE canvas_groups SET name=? WHERE id=? AND repo_id=?',
+        [name, gid, _db.repoId]);
+  }
+
+  /// 整板快照（用于撤销/重做）
+  static Map<String, dynamic> snapshot(String boardId) {
+    return {
+      'nodes': nodes(boardId).map((e) => Map<String, Object?>.from(e)).toList(),
+      'edges': edges(boardId).map((e) => Map<String, Object?>.from(e)).toList(),
+      'groups': groups(boardId).map((e) => Map<String, Object?>.from(e)).toList(),
+    };
+  }
+
+  static void restore(String boardId, Map<String, dynamic> snap) {
+    final raw = _db.raw;
+    if (raw == null) return;
+    raw.execute('BEGIN IMMEDIATE');
+    try {
+      raw.execute('DELETE FROM canvas_edges WHERE board_id=?', [boardId]);
+      raw.execute('DELETE FROM canvas_nodes WHERE board_id=?', [boardId]);
+      raw.execute('DELETE FROM canvas_groups WHERE board_id=?', [boardId]);
+      for (final n in (snap['nodes'] as List? ?? <dynamic>[])) {
+        if (n is! Map) continue;
+        raw.execute(
+          'INSERT INTO canvas_nodes(id, board_id, repo_id, type, title, body, x, y, source_refs_json, group_id, created_ts, updated_ts) '
+          'VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
+          [n['id'], boardId, _db.repoId, n['type'], n['title'], n['body'],
+           n['x'], n['y'], n['source_refs_json'], n['group_id'],
+           n['created_ts'], n['updated_ts']],
+        );
+      }
+      for (final e in (snap['edges'] as List? ?? <dynamic>[])) {
+        if (e is! Map) continue;
+        raw.execute(
+          'INSERT INTO canvas_edges(id, board_id, repo_id, from_id, to_id, rel, created_ts) '
+          'VALUES(?,?,?,?,?,?,?)',
+          [e['id'], boardId, _db.repoId, e['from_id'], e['to_id'], e['rel'],
+           e['created_ts']],
+        );
+      }
+      for (final g in (snap['groups'] as List? ?? <dynamic>[])) {
+        if (g is! Map) continue;
+        raw.execute(
+          'INSERT INTO canvas_groups(id, board_id, repo_id, name, created_ts) '
+          'VALUES(?,?,?,?,?)',
+          [g['id'], boardId, _db.repoId, g['name'], g['created_ts']],
+        );
+      }
+      raw.execute('UPDATE boards SET updated_ts=? WHERE id=?',
+          [DateTime.now().millisecondsSinceEpoch, boardId]);
+      raw.execute('COMMIT');
+    } catch (_) {
+      raw.execute('ROLLBACK');
+    }
+  }
+
   static List<Map<String, Object?>> edgesForNode(String boardId, String nodeId) {
     final raw = _db.raw;
     if (raw == null) return const [];
