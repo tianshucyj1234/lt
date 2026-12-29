@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -8,11 +7,12 @@ import '../../core/db/zy_db.dart';
 import '../../core/memory/memory_service.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/zc.dart';
+import '../../core/ui/app_refresh.dart';
+import '../../core/ui/zy_blur.dart';
 import '../../core/ui/exit_app.dart';
 import '../../core/ui/holo_panel.dart';
 import '../../core/ui/zhiyi_core.dart';
 import '../../core/undo/undo_service.dart';
-import '../../widgets/zc_widgets.dart';
 import '../ai/ai_workspace_page.dart';
 import '../memory/organize_page.dart';
 import '../onboarding/onboarding_page.dart';
@@ -30,7 +30,7 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final _input = TextEditingController();
   int _today = 0;
   int _relations = 0;
@@ -45,6 +45,8 @@ class _HomePageState extends State<HomePage>
   void initState() {
     super.initState();
     _load();
+    WidgetsBinding.instance.addObserver(this);
+    appDataRevision.addListener(_onDataChanged);
     UndoService.instance.addListener(_load);
     AppSettings.instance.addListener(_onProfile);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -54,6 +56,15 @@ class _HomePageState extends State<HomePage>
         OnboardingPage.maybeShow(context);
       }
     });
+  }
+
+  void _onDataChanged() {
+    if (mounted) _load();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _load();
   }
 
   @override
@@ -71,6 +82,8 @@ class _HomePageState extends State<HomePage>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    appDataRevision.removeListener(_onDataChanged);
     UndoService.instance.removeListener(_load);
     AppSettings.instance.removeListener(_onProfile);
     _ambient.dispose();
@@ -326,7 +339,10 @@ class _HomePageState extends State<HomePage>
       ),
       child: ClipOval(
         child: has
-            ? Image.file(File(path!), fit: BoxFit.cover)
+            ? Image.file(File(path!),
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) =>
+                    Image.asset('assets/app_icon.png', fit: BoxFit.cover))
             : Image.asset('assets/app_icon.png', fit: BoxFit.cover),
       ),
     );
@@ -413,7 +429,9 @@ class _HomePageState extends State<HomePage>
 
   Widget _coreBlock({required bool wide}) {
     final name = AppSettings.instance.homeName;
-    return GestureDetector(
+    return Tooltip(
+      message: '进入 AI 工作台',
+      child: GestureDetector(
       onTap: _openWorkspace,
       behavior: HitTestBehavior.opaque,
       child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -435,6 +453,7 @@ class _HomePageState extends State<HomePage>
         const Text('轻触核心 · 进入 AI 工作台',
             style: TextStyle(fontSize: 10.5, color: Zc.text3)),
       ]),
+      ),
     );
   }
 
@@ -716,7 +735,9 @@ class _HomePageState extends State<HomePage>
         children: [
           if (hasCover)
             Positioned.fill(
-              child: Image.file(File(cover!), fit: BoxFit.cover),
+              child: Image.file(File(cover!),
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const SizedBox.shrink()),
             ),
           if (hasCover)
             Positioned.fill(
@@ -775,9 +796,11 @@ class _MemoryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final reduce = AppSettings.instance.minimalTheme ||
+        MediaQuery.of(context).disableAnimations;
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 560),
+      duration: reduce ? Duration.zero : const Duration(milliseconds: 560),
       curve: Curves.easeOutCubic,
       builder: (context, v, child) => Opacity(
         opacity: v,
@@ -788,8 +811,8 @@ class _MemoryCard extends StatelessWidget {
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(22),
-        child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+        child: ZyBlur(
+        sigma: 16,
         child: Material(
           color: Colors.transparent,
           child: InkWell(
