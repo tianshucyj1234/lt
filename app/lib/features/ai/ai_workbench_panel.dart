@@ -105,6 +105,77 @@ class _AiWorkbenchPanelState extends State<AiWorkbenchPanel> {
     return null;
   }
 
+  Future<(String, List<Map<String, Object?>>)> _runLocalCommand(
+      String q) async {
+    final parts = q.trim().split(RegExp(r'\s+'));
+    final cmd = parts.first.toLowerCase();
+    final rest = q.trim().substring(parts.first.length).trim();
+    try {
+      if (cmd == '/help') {
+        return (
+          '本地工具：\n'
+              '· /待办 <内容>：直接创建一条待办（24 小时后截止）\n'
+              '· /记忆 <内容> 或 /记忆 <标题> | <内容>：把内容存为记忆\n'
+              '· /search <关键词>：检索本地记忆，返回带来源的结果\n'
+              '· /help：显示本帮助\n\n'
+              '其余内容会交给模型，基于本地记忆与最近对话回答。',
+          <Map<String, Object?>>[],
+        );
+      }
+      if (cmd == '/todo' || cmd == '/待办') {
+        if (rest.isEmpty) return ('用法：/待办 明天交周报', <Map<String, Object?>>[]);
+        final id = ZyDb.instance.insertTodo(
+          title: rest,
+          due: DateTime.now()
+              .add(const Duration(hours: 24))
+              .millisecondsSinceEpoch,
+        );
+        await UndoService.instance.push('AI 工具创建待办：$rest', [
+          {
+            'sql': 'DELETE FROM todos WHERE id=? AND repo_id=?',
+            'args': [id, ZyDb.instance.repoId]
+          }
+        ]);
+        return ('已创建待办：$rest（24 小时后截止）', <Map<String, Object?>>[]);
+      }
+      if (cmd == '/note' || cmd == '/记忆') {
+        if (rest.isEmpty) return ('用法：/记忆 标题 | 内容', <Map<String, Object?>>[]);
+        final parts2 = rest.split('|');
+        final title = parts2.length > 1
+            ? parts2.first.trim()
+            : (rest.length > 28 ? '${rest.substring(0, 28)}…' : rest);
+        final body = parts2.length > 1 ? parts2.sublist(1).join('|').trim() : rest;
+        final id = await MemoryService.save(
+          layer: 'semantic',
+          title: title.isEmpty ? '速记' : title,
+          body: body,
+        );
+        await UndoService.instance.push('AI 工具存为记忆：$title', [
+          {
+            'sql': 'DELETE FROM memory_items WHERE id=? AND repo_id=?',
+            'args': [id, ZyDb.instance.repoId]
+          },
+          {
+            'sql': 'DELETE FROM embeddings WHERE memory_id=?',
+            'args': [id]
+          }
+        ]);
+        return ('已存为记忆：$title', <Map<String, Object?>>[]);
+      }
+      if (cmd == '/search' || cmd == '/搜' || cmd == '/s') {
+        if (rest.isEmpty) return ('用法：/search 关键词', <Map<String, Object?>>[]);
+        final hits = await MemorySearchService.retrieve(rest, limit: 6);
+        if (hits.isEmpty) return ('本地记忆里没有找到「$rest」。', hits);
+        final text = '找到 ${hits.length} 条相关记忆：\n${hits.map((m) => '· ${m['title'] ?? ''}').join('\n')}';
+        return (text, hits);
+      }
+      return ('未知命令：$cmd。输入 /help 查看本地工具。',
+          <Map<String, Object?>>[]);
+    } catch (e) {
+      return ('本地工具执行失败：$e', <Map<String, Object?>>[]);
+    }
+  }
+
   Future<void> _persist() async {
     try {
       final sp = await SharedPreferences.getInstance();
@@ -139,6 +210,19 @@ class _AiWorkbenchPanelState extends State<AiWorkbenchPanel> {
     });
     _scrollToBottom();
     _persist();
+    if (q.startsWith('/')) {
+      final out = await _runLocalCommand(q);
+      if (!mounted) return;
+      setState(() {
+        _msgs.add(_WbMsg(role: 'assistant', text: out.$1, sources: out.$2));
+        _busy = false;
+        _cancel = false;
+        _status = '';
+      });
+      _scrollToBottom();
+      _persist();
+      return;
+    }
 
     List<Map<String, Object?>> memories;
     try {
@@ -500,7 +584,7 @@ class _AiWorkbenchPanelState extends State<AiWorkbenchPanel> {
                 border: Border.all(color: Colors.white.withOpacity(0.08)),
               ),
               child: const Text(
-                '把目标或一问丢进来：我会先检索你的本地记忆与最近对话，再给出可执行回答；回答可以一键存为记忆或生成待办。',
+                '把目标或一问丢进来：我会先检索你的本地记忆与最近对话，再给出可执行回答；回答可以一键存为记忆或生成待办。也可以直接用 /待办、/记忆、/search、/help 调用本地工具。',
                 style: TextStyle(fontSize: 12, height: 1.65, color: Zc.text2),
               ),
             )
@@ -530,6 +614,11 @@ class _AiWorkbenchPanelState extends State<AiWorkbenchPanel> {
                       padding: const EdgeInsets.symmetric(horizontal: 4),
                     ))
                 .toList(),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text('本地工具：/待办  /记忆  /search  /help',
+                style: TextStyle(fontSize: 10, color: Zc.text3)),
           ),
           const SizedBox(height: 8),
           Row(children: [
