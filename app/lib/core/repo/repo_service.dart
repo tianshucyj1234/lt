@@ -1,0 +1,94 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../db/zy_db.dart';
+
+/// 多仓库：每个仓库一份独立 SQLite（内部存储），切换时重开数据库
+class RepoService extends ChangeNotifier {
+  RepoService._();
+  static final RepoService instance = RepoService._();
+
+  int epoch = 0;
+  String activeId = 'default';
+  List<Map<String, String>> repos = [
+    {'id': 'default', 'name': '默认知识库'}
+  ];
+
+  Future<void> load() async {
+    try {
+      final sp = await SharedPreferences.getInstance();
+      activeId = sp.getString('zy_active_repo') ?? 'default';
+      final raw = sp.getString('zy_repos');
+      if (raw != null) {
+        final l = jsonDecode(raw);
+        if (l is List) {
+          repos = l
+              .map((e) => {
+                    'id': '${(e as Map)['id']}',
+                    'name': '${e['name']}',
+                  })
+              .toList();
+        }
+      }
+      if (!repos.any((r) => r['id'] == 'default')) {
+        repos.insert(0, {'id': 'default', 'name': '默认知识库'});
+      }
+      if (!repos.any((r) => r['id'] == activeId)) activeId = 'default';
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  Future<void> _save() async {
+    try {
+      final sp = await SharedPreferences.getInstance();
+      await sp.setString('zy_repos', jsonEncode(repos));
+      await sp.setString('zy_active_repo', activeId);
+    } catch (_) {}
+  }
+
+  Future<void> create(String name) async {
+    final id = 'repo_${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}';
+    repos.add({'id': id, 'name': name.trim().isEmpty ? '新仓库' : name.trim()});
+    await _save();
+    await switchTo(id);
+  }
+
+  Future<void> switchTo(String id) async {
+    if (id == activeId) return;
+    await ZyDb.instance.switchRepo(id);
+    activeId = id;
+    await _save();
+    epoch++;
+    notifyListeners();
+  }
+
+  Future<void> rename(String id, String name) async {
+    for (final r in repos) {
+      if (r['id'] == id) r['name'] = name.trim().isEmpty ? r['name']! : name.trim();
+    }
+    await _save();
+    notifyListeners();
+  }
+
+  Future<void> remove(String id) async {
+    if (id == 'default' || id == activeId) return;
+    repos.removeWhere((r) => r['id'] == id);
+    await _save();
+    try {
+      final dir = await getApplicationSupportDirectory();
+      final f = File(p.join(dir.path, 'zhiyi_$id.db'));
+      if (await f.exists()) await f.delete();
+    } catch (_) {}
+    notifyListeners();
+  }
+
+  void bump() {
+    epoch++;
+    notifyListeners();
+  }
+}
