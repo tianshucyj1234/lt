@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -28,6 +30,12 @@ Future<void> main() async {
     await WebDavService.maybeAutoUpload();
   } catch (_) {}
   RssService.startScheduler();
+  Timer.periodic(const Duration(hours: 1), (_) async {
+    try {
+      await BackupService.maybeAutoBackup();
+      await WebDavService.maybeAutoUpload();
+    } catch (_) {}
+  });
   runApp(ProviderScope(
     child: ZhiyiApp(dbReady: ready, dbError: dbError),
   ));
