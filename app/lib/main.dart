@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'core/background/background_service.dart';
 import 'core/db/zy_db.dart';
 import 'core/backup/backup_service.dart';
 import 'core/report/brief_service.dart';
@@ -32,6 +33,7 @@ Future<void> main() async {
   } catch (_) {}
   RssService.startScheduler();
   BriefService.startScheduler();
+  await BackgroundService.start();
   Timer.periodic(const Duration(hours: 1), (_) async {
     try {
       await BackupService.maybeAutoBackup();
