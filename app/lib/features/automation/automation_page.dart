@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/db/zy_db.dart';
 import '../../core/theme/zc.dart';
+import '../../core/undo/undo_service.dart';
 import '../../widgets/zc_widgets.dart';
 import '../runs/run_history_page.dart';
 import 'workflow_canvas_page.dart';
@@ -20,6 +21,13 @@ class _AutomationPageState extends State<AutomationPage> {
   void initState() {
     super.initState();
     _load();
+    UndoService.instance.addListener(_load);
+  }
+
+  @override
+  void dispose() {
+    UndoService.instance.removeListener(_load);
+    super.dispose();
   }
 
   void _load() {
@@ -79,6 +87,12 @@ class _AutomationPageState extends State<AutomationPage> {
         dagJson:
             '{"entry":"n1","nodes":[{"id":"n1","type":"extract","pattern":"(.+)","group":1,"as":"value","next":""}]}',
       );
+      await UndoService.instance.push('新建规则：$name', [
+        {
+          'sql': 'DELETE FROM workflow_defs WHERE id=? AND repo_id=?',
+          'args': [id, ZyDb.instance.repoId]
+        }
+      ]);
       await _openCanvas(id, name);
     } catch (_) {
       if (!mounted) return;
@@ -110,6 +124,12 @@ class _AutomationPageState extends State<AutomationPage> {
     try {
       final name = '$label 副本';
       final id = ZyDb.instance.duplicateWorkflow(src, name);
+      await UndoService.instance.push('从模板新建规则：$label', [
+        {
+          'sql': 'DELETE FROM workflow_defs WHERE id=? AND repo_id=?',
+          'args': [id, ZyDb.instance.repoId]
+        }
+      ]);
       await _openCanvas(id, name);
     } catch (_) {
       if (!mounted) return;
@@ -210,9 +230,19 @@ class _AutomationPageState extends State<AutomationPage> {
                         ),
                         Switch(
                           value: w['enabled'] == 1,
-                          onChanged: (v) {
+                          onChanged: (v) async {
+                            final old = w['enabled'] == 1;
                             ZyDb.instance
                                 .setWorkflowEnabled('${w['id']}', v);
+                            await UndoService.instance.push(
+                                '${v ? '启用' : '停用'}规则：${w['name'] ?? ''}',
+                                [
+                                  {
+                                    'sql':
+                                        'UPDATE workflow_defs SET enabled=? WHERE id=? AND repo_id=?',
+                                    'args': [old ? 1 : 0, w['id'], ZyDb.instance.repoId]
+                                  }
+                                ]);
                             _load();
                           },
                         ),
