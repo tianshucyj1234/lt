@@ -22,6 +22,9 @@ def patch_manifest():
                           '<uses-permission android:name="android.permission.%s"/>\n    <application' % perm,
                           1)
     s = re.sub(r'android:label="[^"]*"', 'android:label="知忆"', s)
+    if 'android:roundIcon=' not in s:
+        s = s.replace('<application',
+                      '<application android:roundIcon="@mipmap/ic_launcher_round"', 1)
 
     services = '''
         <service android:name=".ZyNotificationListener"
