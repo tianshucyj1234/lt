@@ -60,6 +60,17 @@ jobs:
           fi
           echo "patched $F"
 
+      - name: 关闭 release 混淆（ML Kit 中文类缺失会触发 R8）
+        run: |
+          F=app/android/app/build.gradle
+          [ -f "$F" ] || F=app/android/app/build.gradle.kts
+          if echo "$F" | grep -q kts; then
+            sed -i 's/isMinifyEnabled = true/isMinifyEnabled = false/g; s/isShrinkResources = true/isShrinkResources = false/g' "$F"
+          else
+            sed -i 's/minifyEnabled true/minifyEnabled false/g; s/shrinkResources true/shrinkResources false/g' "$F"
+          fi
+          grep -nE 'minify|shrink' "$F" || true
+
       - name: 依赖
         working-directory: app
         run: flutter pub get
