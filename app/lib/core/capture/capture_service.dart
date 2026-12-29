@@ -48,6 +48,60 @@ class CaptureService {
     }
   }
 
+  /// 分享进来的图片 / PDF：图片 OCR、PDF 抽正文，失败也留一条事件
+  static Future<void> _captureSharedFile(Map<String, String> f) async {
+    final path = (f['path'] ?? '').trim();
+    final rawName = (f['name'] ?? '').trim();
+    final name = rawName.isEmpty ? '分享文件' : rawName;
+    final mime = (f['mime'] ?? '').toLowerCase();
+    if (path.isEmpty) return;
+    try {
+      if (!File(path).existsSync()) return;
+    } catch (_) {
+      return;
+    }
+    if (mime.contains('pdf') || path.toLowerCase().endsWith('.pdf')) {
+      String? body;
+      try {
+        body = await PdfService.extractText(path);
+      } catch (_) {
+        body = null;
+      }
+      if (body != null && body.trim().isNotEmpty) {
+        final id = await ZyDb.instance
+            .captureText(body.trim(), source: 'pdf', title: 'PDF 分享：$name');
+        if (id != null) await RuleEngine.processEvent(id);
+      } else {
+        await ZyDb.instance.captureText(
+          '收到 PDF：$name（没能提取到正文，可能是扫描件）',
+          source: 'pdf',
+          title: 'PDF 分享',
+        );
+      }
+      return;
+    }
+    try {
+      final recognizer = TextRecognizer(script: TextRecognitionScript.chinese);
+      final input = InputImage.fromFilePath(path);
+      final res = await recognizer.processImage(input);
+      await recognizer.close();
+      final text = res.text.trim();
+      if (text.isNotEmpty) {
+        final id = await ZyDb.instance
+            .captureText(text, source: 'share', title: '图片分享：$name');
+        if (id != null) await RuleEngine.processEvent(id);
+      } else {
+        await ZyDb.instance.captureText('收到图片：$name（没有识别到文字）',
+            source: 'share', title: '图片分享');
+      }
+    } catch (_) {
+      try {
+        await ZyDb.instance.captureText('收到分享文件：$name',
+            source: 'share', title: '分享文件');
+      } catch (_) {}
+    }
+  }
+
   /// 分享进来的文本：若是链接则抓取正文（网页剪藏）
   static Future<void> captureShareText(String raw) async {
     final t = raw.trim();
