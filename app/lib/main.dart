@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/db/zy_db.dart';
+import 'core/backup/backup_service.dart';
 import 'core/repo/repo_service.dart';
+import 'core/sync/webdav_service.dart';
 import 'core/settings/app_settings.dart';
 import 'app.dart';
 
@@ -19,6 +21,10 @@ Future<void> main() async {
   try {
     await AppSettings.instance.load();
     await RepoService.instance.load();
+  } catch (_) {}
+  try {
+    await BackupService.maybeAutoBackup();
+    await WebDavService.maybeAutoUpload();
   } catch (_) {}
   runApp(ProviderScope(
     child: ZhiyiApp(dbReady: ready, dbError: dbError),
