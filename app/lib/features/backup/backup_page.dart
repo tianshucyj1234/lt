@@ -1,0 +1,450 @@
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+
+import '../../core/backup/backup_service.dart';
+import '../../core/platform/platform_bridge.dart';
+import '../../core/sync/webdav_service.dart';
+import '../../core/repo/repo_service.dart';
+import '../../core/theme/zc.dart';
+import '../../widgets/zc_widgets.dart';
+
+class BackupPage extends StatefulWidget {
+  const BackupPage({super.key});
+
+  @override
+  State<BackupPage> createState() => _BackupPageState();
+}
+
+class _BackupPageState extends State<BackupPage> {
+  List<File> _files = const [];
+  Map<String, String>? _saf;
+  Map<String, String>? _webdav;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _loadSaf();
+    _loadWebdav();
+  }
+
+  Future<void> _loadWebdav() async {
+    final c = await WebDavService.config();
+    if (!mounted) return;
+    setState(() => _webdav = c);
+  }
+
+  Future<void> _configWebdav() async {
+    final c = _webdav ?? {'url': '', 'user': '', 'pass': ''};
+    final url = TextEditingController(text: c['url']);
+    final user = TextEditingController(text: c['user']);
+    final pass = TextEditingController(text: c['pass']);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('WebDAV 配置'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(controller: url,
+                  decoration: const InputDecoration(
+                      hintText: '地址，如 https://dav.example.com/zhiyi')),
+              const SizedBox(height: 10),
+              TextField(controller: user,
+                  decoration: const InputDecoration(hintText: '用户名')),
+              const SizedBox(height: 10),
+              TextField(controller: pass,
+                  obscureText: true,
+                  decoration: const InputDecoration(hintText: '密码（仅存本机）')),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('保存')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await WebDavService.save(url: url.text, user: user.text, pass: pass.text);
+    _loadWebdav();
+  }
+
+  Future<void> _webdavUpload() async {
+    try {
+      final content = await BackupService.exportJsonString();
+      final r = await WebDavService.upload(content);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(r.ok ? '已上传到云端' : (r.error ?? '上传失败'))));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('上传没成功')));
+    }
+  }
+
+  Future<void> _webdavRestore() async {
+    final r = await WebDavService.download();
+    if (r.ok && r.data != null) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('从云端恢复'),
+          content: const Text('用云端的备份覆盖当前仓库核心数据？不可撤销。'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('取消')),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('覆盖恢复')),
+          ],
+        ),
+      );
+      if (ok != true) return;
+      try {
+        await BackupService.importJsonString(r.data!);
+        RepoService.instance.bump();
+      } catch (_) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('云端备份格式不对')));
+      }
+    } else {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(r.error ?? '下载失败')));
+    }
+  }
+
+  Future<void> _safRestore() async {
+    final r = await PlatformBridge.pickTextFile();
+    if (r == null || (r['content'] ?? '').isEmpty) return;
+    if (!mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('从外部文件恢复'),
+        content: Text('用「${r['name']}」覆盖当前仓库核心数据？不可撤销。'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('覆盖恢复')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await BackupService.importJsonString(r['content']!);
+      RepoService.instance.bump();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('这个文件不是知忆备份')));
+    }
+  }
+
+  Future<void> _loadSaf() async {
+    final s = await PlatformBridge.getSafFolder();
+    if (!mounted) return;
+    setState(() => _saf = s);
+  }
+
+  Future<void> _pickSaf() async {
+    final s = await PlatformBridge.pickFolder();
+    if (!mounted) return;
+    setState(() => _saf = s);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(s == null ? '没有选择文件夹' : '已选择外部文件夹：${s['name']}')));
+  }
+
+  Future<void> _exportToSaf() async {
+    if (_saf == null) return;
+    try {
+      final str = await BackupService.exportJsonString();
+      final name = 'zhiyi-backup-${DateTime.now().millisecondsSinceEpoch}.json';
+      final uri = await PlatformBridge.writeTextToSaf(name, str);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(uri == null ? '写入外部文件夹失败（检查授权）' : '已写入外部文件夹：$name')));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('导出到外部文件夹没成功')));
+    }
+  }
+
+  Future<void> _load() async {
+    try {
+      final l = await BackupService.listBackups();
+      if (!mounted) return;
+      setState(() => _files = l);
+    } catch (_) {
+      if (mounted) setState(() => _files = const []);
+    }
+  }
+
+  Future<void> _export() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final f = await BackupService.export();
+      await _load();
+      if (!mounted) return;
+      setState(() => _busy = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('已导出：${f.path}')));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('导出没成功，稍后再试')));
+    }
+  }
+
+  Future<void> _import() async {
+    final res = await FilePicker.platform.pickFiles(
+        type: FileType.custom, allowedExtensions: ['json']);
+    final path = res?.files.single.path;
+    if (path == null) return;
+    await _restore(File(path));
+  }
+
+  Future<void> _restore(File f) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('恢复备份'),
+        content: Text(
+            '用这个备份覆盖当前仓库的核心数据？\n${f.path.split('/').last}\n\n现有数据会被替换，操作不可撤销。'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('覆盖恢复')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await BackupService.importFile(f);
+      RepoService.instance.bump();
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('恢复没成功，备份可能不完整')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      appBar: AppBar(
+        title: const Text('备份与恢复'),
+        actions: [
+          IconButton(
+            tooltip: '导入备份文件',
+            onPressed: _import,
+            icon: const Icon(Icons.file_open_outlined, size: 20, color: Zc.text2),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+            child: ZcCard(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(children: [
+                    const Expanded(
+                      child: Text('云同步（WebDAV）',
+                          style: TextStyle(
+                              fontSize: 13.5, fontWeight: FontWeight.w600)),
+                    ),
+                    ZcPill((_webdav?['url'] ?? '').isEmpty ? '未配置' : '已配置',
+                        color: (_webdav?['url'] ?? '').isEmpty ? Zc.text3 : Zc.ok),
+                  ]),
+                  const SizedBox(height: 4),
+                  Text(
+                      (_webdav?['url'] ?? '').isEmpty
+                          ? '可选：手动把备份上传到你自己的 WebDAV / 网盘'
+                          : _webdav!['url']!,
+                      style: const TextStyle(fontSize: 11, color: Zc.text2),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis),
+                  const SizedBox(height: 8),
+                  Wrap(spacing: 10, runSpacing: 8, children: [
+                    OutlinedButton(
+                      onPressed: _configWebdav,
+                      child: const Text('配置 WebDAV',
+                          style: TextStyle(fontSize: 12)),
+                    ),
+                    OutlinedButton(
+                      onPressed: (_webdav?['url'] ?? '').isEmpty
+                          ? null
+                          : _webdavUpload,
+                      child: const Text('上传备份到云端',
+                          style: TextStyle(fontSize: 12)),
+                    ),
+                    OutlinedButton(
+                      onPressed: (_webdav?['url'] ?? '').isEmpty
+                          ? null
+                          : _webdavRestore,
+                      child: const Text('从云端恢复',
+                          style: TextStyle(fontSize: 12)),
+                    ),
+                  ]),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+            child: ZcCard(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(children: [
+                    const Expanded(
+                      child: Text('外部文件夹（SAF）',
+                          style: TextStyle(
+                              fontSize: 13.5, fontWeight: FontWeight.w600)),
+                    ),
+                    ZcPill(_saf == null ? '未选择' : '已选择',
+                        color: _saf == null ? Zc.text3 : Zc.ok),
+                  ]),
+                  const SizedBox(height: 4),
+                  Text(
+                      _saf == null
+                          ? '可选：把备份写到你选的文件夹（不占用应用目录）'
+                          : '${_saf!['name']}',
+                      style: const TextStyle(fontSize: 11, color: Zc.text2)),
+                  const SizedBox(height: 8),
+                  Wrap(spacing: 10, runSpacing: 8, children: [
+                    OutlinedButton(
+                      onPressed: _pickSaf,
+                      child: const Text('选择文件夹',
+                          style: TextStyle(fontSize: 12)),
+                    ),
+                    OutlinedButton(
+                      onPressed: _saf == null ? null : _exportToSaf,
+                      child: const Text('导出到外部文件夹',
+                          style: TextStyle(fontSize: 12)),
+                    ),
+                    OutlinedButton(
+                      onPressed: _safRestore,
+                      child: const Text('从外部文件恢复',
+                          style: TextStyle(fontSize: 12)),
+                    ),
+                  ]),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _busy ? null : _export,
+                    icon: const Icon(Icons.archive_outlined, size: 18),
+                    label: Text(_busy ? '导出中…' : '导出备份（JSON）'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _import,
+                    icon: const Icon(Icons.upload_file_outlined, size: 18),
+                    label: const Text('从文件恢复'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 20),
+            child: Text('备份包含事件/记忆/规则/待办/插件与模型配置；不含 API Key（Key 只在本机 Keystore）。',
+                style: TextStyle(fontSize: 11, color: Zc.text3)),
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: _files.isEmpty
+                ? const ZcEmptyState(
+                    icon: Icons.inventory_2_outlined,
+                    title: '还没有备份',
+                    hint: '点「导出备份」生成一个 JSON 文件\n文件位置在应用外部文件目录的 zhiyi_backups/',
+                  )
+                : ListView(
+                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 100),
+                    children: [
+                      ZcSectionTitle('本机备份', trailing: '${_files.length} 个'),
+                      ..._files.map((f) {
+                        final stat = f.statSync();
+                        final ts =
+                            stat.modified.millisecondsSinceEpoch;
+                        return ZcCard(
+                          margin: const EdgeInsets.only(bottom: 10),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 10),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                  children: [
+                                    Text(f.path.split('/').last,
+                                        style: const TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w600)),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      '${DateFormat('MM-dd HH:mm').format(DateTime.fromMillisecondsSinceEpoch(ts))}'
+                                      ' · ${(stat.size / 1024).toStringAsFixed(1)} KB',
+                                      style: const TextStyle(
+                                          fontSize: 11, color: Zc.text3),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () => _restore(f),
+                                child: const Text('恢复',
+                                    style: TextStyle(fontSize: 12.5)),
+                              ),
+                            ],
+                          ),
+                        );
+                      }),
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
