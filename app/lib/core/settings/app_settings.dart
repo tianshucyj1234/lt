@@ -8,15 +8,18 @@ class AppSettings extends ChangeNotifier {
 
   bool _localOnly = false;
   bool _minimalTheme = false;
+  bool _clipboardWatch = false;
 
   bool get localOnly => _localOnly;
   bool get minimalTheme => _minimalTheme;
+  bool get clipboardWatch => _clipboardWatch;
 
   Future<void> load() async {
     try {
       final sp = await SharedPreferences.getInstance();
       _localOnly = sp.getBool('zy_local_only') ?? false;
       _minimalTheme = sp.getBool('zy_minimal_theme') ?? false;
+      _clipboardWatch = sp.getBool('zy_clipboard_watch') ?? false;
       notifyListeners();
     } catch (_) {}
   }
@@ -36,6 +39,15 @@ class AppSettings extends ChangeNotifier {
     try {
       final sp = await SharedPreferences.getInstance();
       await sp.setBool('zy_minimal_theme', v);
+    } catch (_) {}
+  }
+
+  Future<void> setClipboardWatch(bool v) async {
+    _clipboardWatch = v;
+    notifyListeners();
+    try {
+      final sp = await SharedPreferences.getInstance();
+      await sp.setBool('zy_clipboard_watch', v);
     } catch (_) {}
   }
 }
