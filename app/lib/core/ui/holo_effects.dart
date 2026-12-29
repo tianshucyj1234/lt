@@ -34,6 +34,14 @@ class _HoloBackgroundState extends State<HoloBackground>
         if (AppSettings.instance.minimalTheme) {
           return const ColoredBox(color: Zc.bg0);
         }
+        if (MediaQuery.of(context).disableAnimations) {
+          return RepaintBoundary(
+            child: CustomPaint(
+              size: Size.infinite,
+              painter: _HoloPainter(0),
+            ),
+          );
+        }
         return RepaintBoundary(
           child: AnimatedBuilder(
             animation: _c,
@@ -70,6 +78,31 @@ class _HoloPainter extends CustomPainter {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [Color(0xFF0B1226), Color(0xFF070A16), Color(0xFF05070D)],
+        ).createShader(rect),
+    );
+    // 1.5) 顶部体积光 + 底部冷色反光（电影级调色）
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(0.0, -0.55),
+          radius: 0.95,
+          colors: [
+            const Color(0xFF6F8BFF).withOpacity(0.16),
+            const Color(0xFF9B7BFF).withOpacity(0.04),
+            Colors.transparent,
+          ],
+          stops: const [0.0, 0.45, 1.0],
+        ).createShader(rect),
+    );
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Colors.transparent, Color(0xFF0A1030)],
+          stops: [0.72, 1.0],
         ).createShader(rect),
     );
 
