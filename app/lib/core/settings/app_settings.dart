@@ -9,10 +9,12 @@ class AppSettings extends ChangeNotifier {
   bool _localOnly = false;
   bool _minimalTheme = false;
   bool _clipboardWatch = false;
+  bool _autoBackup = false;
 
   bool get localOnly => _localOnly;
   bool get minimalTheme => _minimalTheme;
   bool get clipboardWatch => _clipboardWatch;
+  bool get autoBackup => _autoBackup;
 
   Future<void> load() async {
     try {
@@ -20,6 +22,7 @@ class AppSettings extends ChangeNotifier {
       _localOnly = sp.getBool('zy_local_only') ?? false;
       _minimalTheme = sp.getBool('zy_minimal_theme') ?? false;
       _clipboardWatch = sp.getBool('zy_clipboard_watch') ?? false;
+      _autoBackup = sp.getBool('zy_auto_backup') ?? false;
       notifyListeners();
     } catch (_) {}
   }
@@ -48,6 +51,15 @@ class AppSettings extends ChangeNotifier {
     try {
       final sp = await SharedPreferences.getInstance();
       await sp.setBool('zy_clipboard_watch', v);
+    } catch (_) {}
+  }
+
+  Future<void> setAutoBackup(bool v) async {
+    _autoBackup = v;
+    notifyListeners();
+    try {
+      final sp = await SharedPreferences.getInstance();
+      await sp.setBool('zy_auto_backup', v);
     } catch (_) {}
   }
 }
