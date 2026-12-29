@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/db/zy_db.dart';
 import '../../core/memory/memory_service.dart';
+import '../../core/undo/undo_service.dart';
 import '../../core/theme/zc.dart';
 import '../../widgets/zc_widgets.dart';
 import 'organize_page.dart';
@@ -26,6 +27,13 @@ class _MemoryPageState extends State<MemoryPage> {
   void initState() {
     super.initState();
     _load();
+    UndoService.instance.addListener(_load);
+  }
+
+  @override
+  void dispose() {
+    UndoService.instance.removeListener(_load);
+    super.dispose();
   }
 
   void _load() {
@@ -46,6 +54,20 @@ class _MemoryPageState extends State<MemoryPage> {
 
   Future<void> _editMemory(Map m) async {
     final id = '${m['id']}';
+    final oldTitle = '${m['title'] ?? ''}';
+    final oldBody = '${m['body'] ?? ''}';
+    var oldRels = <Map<String, Object?>>[];
+    try {
+      final raw = ZyDb.instance.raw;
+      if (raw != null) {
+        oldRels = raw
+            .select(
+                "SELECT id, from_type, from_id, to_type, to_id, rel, weight, ts FROM relations WHERE repo_id=? AND from_type='memory' AND from_id=? AND to_type IN ('tag','project')",
+                [ZyDb.instance.repoId, id])
+            .map((r) => Map<String, Object?>.from(r))
+            .toList();
+      }
+    } catch (_) {}
     final title = TextEditingController(text: '${m['title'] ?? ''}');
     final body = TextEditingController(text: '${m['body'] ?? ''}');
     final tags = MemoryOrganizeService.tags();
@@ -138,6 +160,28 @@ class _MemoryPageState extends State<MemoryPage> {
         title: title.text.trim(), body: body.text.trim());
     await MemoryOrganizeService.setMemoryOrgs(id,
         tagIds: selTags.toList(), projectIds: selProjects.toList());
+    final ops = <Map<String, dynamic>>[
+      {
+        'sql':
+            'UPDATE memory_items SET title=?, body=? WHERE id=? AND repo_id=?',
+        'args': [oldTitle, oldBody, id, ZyDb.instance.repoId]
+      },
+      {
+        'sql':
+            "DELETE FROM relations WHERE repo_id=? AND from_type='memory' AND from_id=? AND to_type IN ('tag','project')",
+        'args': [ZyDb.instance.repoId, id]
+      },
+      for (final r in oldRels)
+        {
+          'sql':
+              'INSERT OR REPLACE INTO relations(id, repo_id, from_type, from_id, to_type, to_id, rel, weight, ts) VALUES(?,?,?,?,?,?,?,?,?)',
+          'args': [
+            r['id'], ZyDb.instance.repoId, r['from_type'], r['from_id'],
+            r['to_type'], r['to_id'], r['rel'], r['weight'], r['ts']
+          ]
+        }
+    ];
+    await UndoService.instance.push('编辑记忆：$oldTitle', ops);
     _load();
   }
 
@@ -159,6 +203,18 @@ class _MemoryPageState extends State<MemoryPage> {
     );
     if (ok != true) return;
     await MemoryOrganizeService.trashMemory('${m['id']}');
+    await UndoService.instance.push('移入回收站：${m['title'] ?? ''}', [
+      {
+        'sql':
+            "UPDATE memory_items SET status='active' WHERE id=? AND repo_id=?",
+        'args': [m['id'], ZyDb.instance.repoId]
+      },
+      {
+        'sql':
+            "DELETE FROM trash WHERE kind='memory' AND ref=? AND repo_id=?",
+        'args': [m['id'], ZyDb.instance.repoId]
+      }
+    ]);
     _load();
   }
 
