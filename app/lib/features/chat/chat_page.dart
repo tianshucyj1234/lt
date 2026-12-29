@@ -68,24 +68,17 @@ class _ChatPageState extends State<ChatPage> {
             '${memories.map((m) => '· ${m['title'] ?? ''}').join('\n')}';
       }
     } else {
-      try {
-        final context = memories.isEmpty
-            ? '（没有检索到本地资料）'
-            : memories
-                .map((m) =>
-                    '- ${m['title'] ?? ''}：${'${m['body'] ?? ''}'.replaceAll('\n', ' ')}')
-                .join('\n');
-        final prompt = '问题：$q\n\n本地资料：\n$context\n\n'
-            '请只根据以上本地资料回答，尽量简短；如果资料不足，直接说“本地记忆里没有足够信息”。';
-        answer = await ProviderService.chat(
-          providerId: pid,
-          prompt: prompt,
-          system: '你是知忆，一个本地优先的记忆助手。回答必须基于给定的本地资料，不得编造。',
-        );
-      } catch (_) {
-        answer = '模型暂时用不了，先列出本地检索到的内容（共 ${memories.length} 条）：\n'
-            '${memories.isEmpty ? '（无）' : memories.map((m) => '· ${m['title'] ?? ''}').join('\n')}';
-      }
+      final context = memories.isEmpty
+          ? '（没有检索到本地资料）'
+          : memories
+              .map((m) =>
+                  '- ${m['title'] ?? ''}：${'${m['body'] ?? ''}'.replaceAll('\n', ' ')}')
+              .join('\n');
+      final prompt = '问题：$q\n\n本地资料：\n$context\n\n'
+          '请只根据以上本地资料回答，尽量简短；如果资料不足，直接说“本地记忆里没有足够信息”。';
+      await _streamAnswer(pid, prompt, memories);
+      if (mounted) setState(() => _busy = false);
+      return;
     }
 
     if (!mounted) return;
@@ -93,6 +86,43 @@ class _ChatPageState extends State<ChatPage> {
       _msgs.add(_Msg(fromUser: false, text: answer, sources: memories));
       _busy = false;
     });
+  }
+
+  Future<void> _streamAnswer(String pid, String prompt,
+      List<Map<String, Object?>> memories) async {
+    if (!mounted) return;
+    setState(() {
+      _msgs.add(_Msg(fromUser: false, text: '', sources: memories));
+      _busy = true;
+    });
+    final idx = _msgs.length - 1;
+    final buf = StringBuffer();
+    try {
+      await for (final chunk in ProviderService.chatStream(
+        providerId: pid,
+        prompt: prompt,
+        system: '你是知忆，一个本地优先的记忆助手。回答必须基于给定的本地资料，不得编造。',
+      )) {
+        buf.write(chunk);
+        if (!mounted) return;
+        setState(() {
+          _msgs[idx] =
+              _Msg(fromUser: false, text: buf.toString(), sources: memories);
+        });
+      }
+      if (buf.isEmpty) throw StateError('empty');
+    } catch (_) {
+      if (!mounted) return;
+      if (buf.isEmpty) {
+        final fallback =
+            '模型暂时用不了，先列出本地检索到的内容（共 ${memories.length} 条）：\n'
+            '${memories.isEmpty ? '（无）' : memories.map((m) => '· ${m['title'] ?? ''}').join('\n')}';
+        setState(() {
+          _msgs[idx] =
+              _Msg(fromUser: false, text: fallback, sources: memories);
+        });
+      }
+    }
   }
 
   @override
