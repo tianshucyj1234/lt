@@ -6,9 +6,10 @@ import 'package:intl/intl.dart';
 import '../../core/backup/backup_service.dart';
 import '../../core/repo/repo_service.dart';
 import '../../core/theme/zc.dart';
+import '../../core/undo/undo_service.dart';
 import '../../widgets/zc_widgets.dart';
 
-/// 时间机器：按备份快照做多步回滚（每个本机备份是一个恢复点）
+/// 时间机器：操作级多步撤销 + 备份快照回滚
 class TimeMachinePage extends StatefulWidget {
   const TimeMachinePage({super.key});
   @override
@@ -22,6 +23,16 @@ class _TimeMachinePageState extends State<TimeMachinePage> {
   void initState() {
     super.initState();
     _load();
+    UndoService.instance.load();
+  }
+
+  Future<void> _undo() async {
+    final desc = await UndoService.instance.undo();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(desc == null
+            ? '撤销失败：没有可撤销的操作或数据已变化'
+            : '已撤销：$desc')));
   }
 
   Future<void> _load() async {
@@ -100,18 +111,83 @@ class _TimeMachinePageState extends State<TimeMachinePage> {
           ),
         ],
       ),
-      body: _files.isEmpty
-          ? const ZcEmptyState(
-              icon: Icons.history_toggle_off,
-              title: '还没有恢复点',
-              hint: '在备份页开启每日自动备份，或手动导出备份后\n这里会出现可回滚的时间点',
-            )
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 100),
-              children: [
-                const Text('每个本机备份是一个恢复点；可多步回滚。',
-                    style: TextStyle(fontSize: 12, color: Zc.text2)),
-                const SizedBox(height: 14),
+      body: ListenableBuilder(
+        listenable: UndoService.instance,
+        builder: (context, _) {
+          final ops = UndoService.instance.stack.reversed.toList();
+          return ListView(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 100),
+            children: [
+              Row(children: [
+                const Expanded(
+                  child: Text('操作撤销',
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                ),
+                TextButton(
+                  onPressed: ops.isEmpty ? null : _undo,
+                  child: const Text('撤销上一步',
+                      style: TextStyle(fontSize: 12.5)),
+                ),
+              ]),
+              const SizedBox(height: 4),
+              const Text('支持多步撤销：记忆编辑/移入回收站、待办新增/编辑/完成/删除、规则新建/启停/画布修改。',
+                  style: TextStyle(fontSize: 11.5, height: 1.6, color: Zc.text2)),
+              const SizedBox(height: 10),
+              if (ops.isEmpty)
+                const ZcCard(
+                  child: Text('还没有可撤销的操作。
+去记忆、待办、规则里做一次改动再回来。',
+                      style: TextStyle(fontSize: 12, height: 1.6, color: Zc.text2)),
+                )
+              else
+                ...ops.take(8).map((e) {
+                  final ts = (e['ts'] as int?) ?? 0;
+                  return ZcCard(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+                    child: Row(children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('${e['desc'] ?? ''}',
+                                style: const TextStyle(
+                                    fontSize: 12.5, fontWeight: FontWeight.w500)),
+                            const SizedBox(height: 3),
+                            Text(
+                                DateFormat('MM-dd HH:mm:ss').format(
+                                    DateTime.fromMillisecondsSinceEpoch(ts)),
+                                style: const TextStyle(
+                                    fontSize: 10.5, color: Zc.text3)),
+                          ],
+                        ),
+                      ),
+                    ]),
+                  );
+                }),
+              if (ops.length > 8)
+                Text('仅显示最近 8 步，实际保留 ${UndoService.instance.stack.length} 步',
+                    style: const TextStyle(fontSize: 10.5, color: Zc.text3)),
+              const SizedBox(height: 18),
+              Row(children: [
+                const Expanded(
+                  child: Text('备份快照',
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                ),
+                Text('${_files.length} 个',
+                    style: const TextStyle(fontSize: 11, color: Zc.text3)),
+              ]),
+              const SizedBox(height: 4),
+              const Text('每个本机备份是一个恢复点；可多步回滚。',
+                  style: TextStyle(fontSize: 11.5, color: Zc.text2)),
+              const SizedBox(height: 10),
+              if (_files.isEmpty)
+                const ZcCard(
+                  child: Text('还没有恢复点。
+在备份页开启自动备份，或手动导出备份后，这里会出现时间点。',
+                      style: TextStyle(fontSize: 12, height: 1.6, color: Zc.text2)),
+                )
+              else
                 ..._files.map((f) {
                   final stat = f.statSync();
                   final ts = stat.modified.millisecondsSinceEpoch;
@@ -124,8 +200,9 @@ class _TimeMachinePageState extends State<TimeMachinePage> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(DateFormat('yyyy-MM-dd HH:mm')
-                                  .format(DateTime.fromMillisecondsSinceEpoch(ts)),
+                              Text(
+                                  DateFormat('yyyy-MM-dd HH:mm').format(
+                                      DateTime.fromMillisecondsSinceEpoch(ts)),
                                   style: const TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w600)),
@@ -146,8 +223,10 @@ class _TimeMachinePageState extends State<TimeMachinePage> {
                     ),
                   );
                 }),
-              ],
-            ),
+            ],
+          );
+        },
+      ),
     );
   }
 }
