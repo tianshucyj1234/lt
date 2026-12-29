@@ -64,6 +64,14 @@ jobs:
         working-directory: app
         run: flutter pub get
 
+      - name: 静态分析
+        working-directory: app
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: 单元 / Widget 测试
+        working-directory: app
+        run: flutter test --reporter expanded
+
       - name: 兼容旧插件仓库（Gradle 9 移除 jcenter）
         run: |
           find ~/.pub-cache/hosted/pub.dev -type f \( -name 'build.gradle' -o -name 'build.gradle.kts' \) -print0             | xargs -0 -r grep -l 'jcenter()'             | xargs -r sed -i 's/jcenter()/mavenCentral()/g'
@@ -72,7 +80,6 @@ jobs:
       - name: 编译校验（不打包）
         working-directory: app
         run: |
-          flutter analyze --no-fatal-infos --no-fatal-warnings
           flutter build apk --release --config-only
           (cd android && ./gradlew :app:compileReleaseKotlin --console=plain)
 
@@ -83,6 +90,28 @@ jobs:
           flutter build apk --release \
             --build-name 0.1.${{ github.run_number }} \
             --build-number ${{ github.run_number }}
+
+      - name: 发布签名（可选，需 Secrets）
+        if: github.event.inputs.package == 'true'
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "未配置 KEYSTORE_B64，跳过发布签名"
+            exit 0
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > /tmp/zy-release.jks
+          printf '%s' "$KEYSTORE_PASSWORD" > /tmp/ks.pass
+          printf '%s' "$KEY_PASSWORD" > /tmp/key.pass
+          APK=app/build/app/outputs/flutter-apk/app-release.apk
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" sign --ks /tmp/zy-release.jks --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass file:/tmp/ks.pass --key-pass file:/tmp/key.pass \
+            --out "$APK.signed" "$APK"
+          mv "$APK.signed" "$APK"
 
       - name: 重命名产物
         if: github.event.inputs.package == 'true'
