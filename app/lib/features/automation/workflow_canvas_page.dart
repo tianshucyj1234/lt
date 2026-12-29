@@ -258,19 +258,24 @@ class _WorkflowCanvasPageState extends State<WorkflowCanvasPage> {
                 style: const TextStyle(
                     fontSize: 16, fontWeight: FontWeight.w600)),
             const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.04),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Zc.line),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 280),
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Zc.inputFill,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Zc.line),
+                ),
+                child: SingleChildScrollView(
+                  child: SelectableText(json,
+                      style: const TextStyle(
+                          fontSize: 11,
+                          height: 1.55,
+                          color: Zc.text2,
+                          fontFamily: 'monospace')),
+                ),
               ),
-              child: SelectableText(json,
-                  style: const TextStyle(
-                      fontSize: 11,
-                      height: 1.55,
-                      color: Zc.text2,
-                      fontFamily: 'monospace')),
             ),
             const SizedBox(height: 14),
             Row(children: [
@@ -726,7 +731,7 @@ class _WorkflowCanvasPageState extends State<WorkflowCanvasPage> {
               spreadRadius: -4,
               offset: const Offset(0, 4)),
           BoxShadow(
-              color: Colors.black.withOpacity(0.38),
+              color: const Color(0xFF37525A).withOpacity(0.18),
               blurRadius: 16,
               offset: const Offset(0, 8)),
         ],
@@ -1060,7 +1065,7 @@ class _WfMinimap extends StatelessWidget {
           border: Border.all(color: Colors.white.withOpacity(0.85)),
           boxShadow: [
             BoxShadow(
-                color: Colors.black.withOpacity(0.35),
+                color: const Color(0xFF37525A).withOpacity(0.16),
                 blurRadius: 16,
                 offset: const Offset(0, 6))
           ],
@@ -1103,7 +1108,7 @@ class _WfMinimapPainter extends CustomPainter {
     Offset map(Offset p) => Offset(dx + p.dx * scale, dy + p.dy * scale);
     if (scale <= 0) return;
     final line = Paint()
-      ..color = Colors.white.withOpacity(0.13)
+      ..color = Zc.accent.withOpacity(0.22)
       ..strokeWidth = 0.6;
     for (final entry in nodes.entries) {
       final from = pos[entry.key];
