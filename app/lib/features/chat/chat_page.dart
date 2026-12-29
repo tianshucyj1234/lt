@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/canvas/canvas_service.dart';
 import '../../core/db/zy_db.dart';
 import '../../core/memory/memory_vector_service.dart';
 import '../../core/event/zy_event.dart';
@@ -111,7 +112,11 @@ class _ChatPageState extends State<ChatPage> {
       final prompt = '问题：$q\n\n本地资料：\n$context\n\n'
           '请只根据以上本地资料回答，尽量简短；如果资料不足，直接说“本地记忆里没有足够信息”。';
       await _streamAnswer(pid, prompt, memories);
-      if (mounted) setState(() => _busy = false);
+      if (!mounted) return;
+      final answerText = _msgs.isNotEmpty ? _msgs.last.text : '';
+      setState(() => _busy = false);
+      await CanvasService.syncChatTurn(
+          question: q, answer: answerText, sources: memories);
       return;
     }
 
@@ -120,6 +125,8 @@ class _ChatPageState extends State<ChatPage> {
       _msgs.add(_Msg(fromUser: false, text: answer, sources: memories));
       _busy = false;
     });
+    await CanvasService.syncChatTurn(
+        question: q, answer: answer, sources: memories);
   }
 
   Future<void> _streamAnswer(String pid, String prompt,
