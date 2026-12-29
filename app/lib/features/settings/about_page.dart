@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
+import '../../core/settings/app_settings.dart';
 import '../../core/theme/zc.dart';
 import '../../widgets/zc_widgets.dart';
 
@@ -48,12 +49,13 @@ class _AboutPageState extends State<AboutPage> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 100),
         children: [
-          const ZcCard(
+          ZcCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('知忆（ZhiYi）',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                Text('${AppSettings.instance.homeName}（ZhiYi）',
+                    style: const TextStyle(
+                        fontSize: 20, fontWeight: FontWeight.w700)),
                 SizedBox(height: 4),
                 Text('版本：开发构建（GitHub Actions）',
                     style: TextStyle(fontSize: 12, color: Zc.text2)),
@@ -61,8 +63,8 @@ class _AboutPageState extends State<AboutPage> {
                 Text('手机上的「第二大脑 + 自动化中枢」：本地优先、可溯源、数据默认留在本机。',
                     style: TextStyle(fontSize: 12.5, height: 1.7, color: Zc.text2)),
                 SizedBox(height: 10),
-                Text('知人间冷暖，忆大爱无疆',
-                    style: TextStyle(
+                Text(AppSettings.instance.homeSlogan,
+                    style: const TextStyle(
                         fontSize: 14,
                         letterSpacing: 2,
                         color: Zc.accent,
