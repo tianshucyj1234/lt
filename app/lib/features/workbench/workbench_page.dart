@@ -8,6 +8,7 @@ import '../../core/ui/ai_core.dart';
 import '../../core/ui/holo_chart.dart';
 import '../../core/ui/holo_panel.dart';
 import '../canvas/boards_page.dart';
+import '../onboarding/onboarding_page.dart';
 import '../chat/chat_page.dart';
 import '../report/report_page.dart';
 import '../search/command_palette_page.dart';
@@ -30,6 +31,9 @@ class _WorkbenchPageState extends State<WorkbenchPage> {
   void initState() {
     super.initState();
     _load();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) OnboardingPage.maybeShow(context);
+    });
   }
 
   @override
