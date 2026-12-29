@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/db/zy_db.dart';
 import '../../core/theme/zc.dart';
+import '../../core/ui/exit_app.dart';
 import '../../widgets/zc_widgets.dart';
 import '../automation/workflow_canvas_page.dart';
 import '../backup/backup_page.dart';
@@ -39,7 +40,7 @@ class _CommandPalettePageState extends State<CommandPalettePage> {
       backgroundColor: Zc.bg1,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => Padding(
+      builder: (ctx) => ZySheetClose(child: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -65,7 +66,7 @@ class _CommandPalettePageState extends State<CommandPalettePage> {
               ),
           ],
         ),
-      ),
+      )),
     );
   }
 
