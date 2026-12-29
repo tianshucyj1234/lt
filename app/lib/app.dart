@@ -32,7 +32,7 @@ class ZhiyiApp extends StatelessWidget {
             }
             // 屏幕自适应：把系统字体缩放限制在 0.9~1.2，避免极端字号把布局撑坏
             final mq = MediaQuery.of(context);
-            final scaled = mq.textScaler.scale(1.0).clamp(0.9, 1.2).toDouble();
+            final scaled = mq.textScaler.scale(1.0).clamp(0.9, 1.15).toDouble();
             return _ClipboardHost(
               child: MediaQuery(
                 data: mq.copyWith(textScaler: TextScaler.linear(scaled)),
