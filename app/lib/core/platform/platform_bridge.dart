@@ -44,6 +44,12 @@ class PlatformBridge {
     } catch (_) {}
   }
 
+  static Future<void> notifyLocal(String title, String body) async {
+    try {
+      await _ch.invokeMethod('notify', {'title': title, 'body': body});
+    } catch (_) {}
+  }
+
   static Future<List<String>> pendingShares() async {
     try {
       final r = await _ch.invokeMethod('pendingShares');
