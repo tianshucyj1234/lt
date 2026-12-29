@@ -40,6 +40,10 @@ jobs:
           sed -i 's|android:label="[^"]*"|android:label="知忆"|' $M
           grep -n 'android:label' $M
 
+      - name: 注入原生能力（分享/通知监听/悬浮球）
+        working-directory: app
+        run: python3 platform/patch_android.py
+
       - name: 关闭 release lint
         run: |
           F=app/android/app/build.gradle
