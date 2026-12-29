@@ -1,9 +1,12 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:html/parser.dart' as html_parser;
+import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
 import 'package:http/http.dart' as http;
 
 import '../db/zy_db.dart';
+import '../pdf/pdf_service.dart';
 import '../platform/platform_bridge.dart';
 import '../rule/rule_engine.dart';
 
@@ -17,6 +20,13 @@ class CaptureService {
       await PlatformBridge.clearPendingShares();
       for (final s in shares) {
         await captureShareText(s);
+      }
+    }
+    final files = await PlatformBridge.pendingSharedFiles();
+    if (files.isNotEmpty) {
+      await PlatformBridge.clearPendingSharedFiles();
+      for (final f in files) {
+        await _captureSharedFile(f);
       }
     }
     final notifs = await PlatformBridge.pendingNotifications();
