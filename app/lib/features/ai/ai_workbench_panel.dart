@@ -617,11 +617,17 @@ class _AiWorkbenchPanelState extends State<AiWorkbenchPanel> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(children: [
-            const Icon(Icons.auto_awesome, size: 16, color: Zc.accent),
-            const SizedBox(width: 6),
-            const Text('AI 工作台',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-            const Spacer(),
+            if (!widget.compact) ...[
+              const Icon(Icons.auto_awesome, size: 16, color: Zc.accent),
+              const SizedBox(width: 6),
+            ],
+            const Expanded(
+              child: Text('AI 工作台',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 14, fontWeight: FontWeight.w600)),
+            ),
             if (_providers.isNotEmpty) _modelPicker() else
               TextButton(
                 onPressed: _openModelSettings,
@@ -655,6 +661,7 @@ class _AiWorkbenchPanelState extends State<AiWorkbenchPanel> {
                 ),
               ],
               icon: const Icon(Icons.more_horiz, size: 19, color: Zc.text2),
+              padding: const EdgeInsets.all(4),
             ),
           ]),
           Center(
