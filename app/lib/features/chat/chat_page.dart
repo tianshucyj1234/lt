@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/canvas/canvas_service.dart';
+import '../../core/settings/app_settings.dart';
 import '../../core/db/zy_db.dart';
 import '../../core/memory/memory_vector_service.dart';
 import '../../core/event/zy_event.dart';
@@ -142,7 +143,7 @@ class _ChatPageState extends State<ChatPage> {
       await for (final chunk in ProviderService.chatStream(
         providerId: pid,
         prompt: prompt,
-        system: '你是知忆，一个本地优先的记忆助手。回答必须基于给定的本地资料，不得编造。',
+        system: '你是${AppSettings.instance.homeName}，一个本地优先的记忆助手。回答必须基于给定的本地资料，不得编造。',
       )) {
         buf.write(chunk);
         if (!mounted) return;
@@ -230,7 +231,7 @@ class _ChatPageState extends State<ChatPage> {
                         hintStyle:
                             const TextStyle(fontSize: 13, color: Zc.text3),
                         filled: true,
-                        fillColor: Colors.white.withOpacity(0.04),
+                        fillColor: Zc.inputFill,
                         contentPadding: const EdgeInsets.symmetric(
                             horizontal: 14, vertical: 12),
                         border: OutlineInputBorder(
