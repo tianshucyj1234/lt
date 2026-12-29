@@ -60,16 +60,31 @@ jobs:
           fi
           echo "patched $F"
 
-      - name: 关闭 release 混淆（ML Kit 中文类缺失会触发 R8）
+      - name: 关闭 release R8（Flutter 3.50 的 shrink 属性 + ProGuard 兜底）
         run: |
-          F=app/android/app/build.gradle
-          [ -f "$F" ] || F=app/android/app/build.gradle.kts
-          if echo "$F" | grep -q kts; then
-            sed -i 's/isMinifyEnabled = true/isMinifyEnabled = false/g; s/isShrinkResources = true/isShrinkResources = false/g' "$F"
-          else
-            sed -i 's/minifyEnabled true/minifyEnabled false/g; s/shrinkResources true/shrinkResources false/g' "$F"
+          if ! grep -q '^shrink=' app/android/gradle.properties; then
+            echo 'shrink=false' >> app/android/gradle.properties
           fi
-          grep -nE 'minify|shrink' "$F" || true
+          cat > app/android/app/proguard-rules.pro <<'EOF'
+          -dontwarn com.google.mlkit.vision.text.chinese.**
+          -dontwarn com.google.mlkit.vision.text.devanagari.**
+          -dontwarn com.google.mlkit.vision.text.japanese.**
+          -dontwarn com.google.mlkit.vision.text.korean.**
+          -dontwarn com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
+          -dontwarn com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
+          -dontwarn com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
+          -dontwarn com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
+          EOF
+          python3 - <<'PY'
+          import re
+          F = 'app/android/app/build.gradle.kts'
+          s = open(F, encoding='utf-8').read()
+          if 'isMinifyEnabled' not in s:
+              s = re.sub(r'(buildTypes\s*\{\s*release\s*\{)', r'\1\n            isMinifyEnabled = false\n            isShrinkResources = false\n            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")', s, count=1)
+              open(F, 'w', encoding='utf-8').write(s)
+          PY
+          grep -n 'shrink' app/android/gradle.properties || true
+          grep -nE 'minify|shrink|proguard' app/android/app/build.gradle.kts || true
 
       - name: 依赖
         working-directory: app
