@@ -11,7 +11,6 @@ import '../../core/settings/app_settings.dart';
 import '../../core/theme/zc.dart';
 import '../../core/ui/holo_panel.dart';
 import '../../core/ui/galaxy_background.dart';
-import '../../widgets/zc_widgets.dart';
 import '../canvas/canvas_page.dart';
 import 'ai_workbench_panel.dart';
 
@@ -25,7 +24,7 @@ class AiWorkspacePage extends StatefulWidget {
 }
 
 class _AiWorkspacePageState extends State<AiWorkspacePage>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _enter = AnimationController(
       vsync: this, duration: const Duration(milliseconds: 1600))
     ..forward();
@@ -36,7 +35,13 @@ class _AiWorkspacePageState extends State<AiWorkspacePage>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _refresh();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refresh();
   }
 
   @override
@@ -50,6 +55,7 @@ class _AiWorkspacePageState extends State<AiWorkspacePage>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _enter.dispose();
     super.dispose();
   }
@@ -360,11 +366,12 @@ class _AiWorkspacePageState extends State<AiWorkspacePage>
   }
 
   Widget _content(BoxConstraints c, double t) {
-    final wide = c.maxWidth >= 900;
+    final panels = c.maxWidth >= 700;
+    final full = c.maxWidth >= 900;
     final leftV = _seg(t, 0.06, 0.52);
     final centerV = _seg(t, 0.10, 0.66);
     final rightV = _seg(t, 0.34, 0.88);
-    if (!wide) {
+    if (!panels) {
       final railW = c.maxWidth < 380 ? 38.0 : 46.0;
       return Padding(
         padding: const EdgeInsets.fromLTRB(6, 6, 6, 10),
@@ -388,15 +395,17 @@ class _AiWorkspacePageState extends State<AiWorkspacePage>
         ),
       );
     }
+    final leftW = full ? 208.0 : 150.0;
+    final rightW = full ? 252.0 : 170.0;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+      padding: EdgeInsets.fromLTRB(full ? 14 : 8, 8, full ? 14 : 8, 12),
       child: SizedBox(
         height: c.maxHeight - 20,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SizedBox(
-              width: 208,
+              width: leftW,
               child: Opacity(
                 opacity: leftV,
                 child: Transform.translate(
@@ -405,22 +414,22 @@ class _AiWorkspacePageState extends State<AiWorkspacePage>
                 ),
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 10),
             Expanded(
               child: Opacity(
                 opacity: 0.35 + 0.65 * centerV,
                 child: Transform.scale(
                   scale: 0.975 + 0.025 * centerV,
-                  child: _centerPanel(compact: false),
+                  child: _centerPanel(compact: !full),
                 ),
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 10),
             SizedBox(
-              width: 252,
+              width: rightW,
               child: ClipRect(
                 child: Transform.translate(
-                  offset: Offset(252 * (1 - rightV), 0),
+                  offset: Offset(rightW * (1 - rightV), 0),
                   child: _trajectoryPanel(),
                 ),
               ),
@@ -433,15 +442,20 @@ class _AiWorkspacePageState extends State<AiWorkspacePage>
 
   @override
   Widget build(BuildContext context) {
-    final wide = (MediaQuery.maybeOf(context)?.size.width ?? 1200) >= 900;
+    final panels = (MediaQuery.maybeOf(context)?.size.width ?? 1200) >= 700;
     return Scaffold(
       key: _scaffoldKey,
       backgroundColor: Colors.transparent,
       appBar: AppBar(
+        leading: IconButton(
+          tooltip: '关闭工作台',
+          icon: const Icon(Icons.close, size: 21),
+          onPressed: () => Navigator.of(context).maybePop(),
+        ),
         title: Text('${AppSettings.instance.homeName} · 工作台',
             maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
-      drawer: wide
+      drawer: panels
           ? null
           : Drawer(
               width: 310,
@@ -468,7 +482,7 @@ class _AiWorkspacePageState extends State<AiWorkspacePage>
                 ),
               ),
             ),
-      endDrawer: wide
+      endDrawer: panels
           ? null
           : Drawer(
               width: 310,
