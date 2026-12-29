@@ -38,6 +38,13 @@ class _CanvasPageState extends State<CanvasPage> {
   Offset? _linkEnd;
   final List<Map<String, dynamic>> _undoStack = [];
   final List<Map<String, dynamic>> _redoStack = [];
+  double _scale = 1.0;
+  Offset _offset = Offset.zero;
+  Size _viewSize = Size.zero;
+  String? _dragNode;
+  Offset? _scaleStartFocal;
+  Offset? _scaleStartOffset;
+  double _scaleStartScale = 1.0;
 
   static const _types = ['主题', '观点', '素材', '结论'];
 
@@ -224,7 +231,7 @@ class _CanvasPageState extends State<CanvasPage> {
   }
 
   Future<void> _newNode() async {
-    final title = TextEditingController();
+    final title = TextEditingController(text: '新节点');
     final body = TextEditingController();
     String type = '主题';
     final ok = await showDialog<bool>(
@@ -271,12 +278,12 @@ class _CanvasPageState extends State<CanvasPage> {
         ),
       ),
     );
-    if (ok != true || title.text.trim().isEmpty) return;
+    if (ok != true) return;
     _snapshot();
     CanvasService.addNode(
       boardId: widget.boardId,
       type: type,
-      title: title.text.trim(),
+      title: title.text.trim().isEmpty ? '新节点' : title.text.trim(),
       body: body.text.trim(),
     );
     _load();
@@ -462,9 +469,9 @@ class _CanvasPageState extends State<CanvasPage> {
       backgroundColor: Zc.bg1,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => Padding(
+      builder: (ctx) => SafeArea(child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
-        child: Column(
+        child: SingleChildScrollView(child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -528,6 +535,8 @@ class _CanvasPageState extends State<CanvasPage> {
               ],
             ),
           ],
+        ),
+          ),
         ),
       ),
     );
@@ -963,65 +972,114 @@ class _CanvasPageState extends State<CanvasPage> {
     }
   }
 
-  Widget _nodeWithHandle(Map n) {
-    final id = '${n['id']}';
-    return Positioned(
-      left: (n['x'] as num?)?.toDouble() ?? 0,
-      top: (n['y'] as num?)?.toDouble() ?? 0,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          GestureDetector(
-            onTap: () => _nodeSheet(n),
-            onPanStart: (_) => _snapshot(),
-            onPanUpdate: (d) {
-              setState(() {
-                n['x'] = ((n['x'] as num?)?.toDouble() ?? 0) + d.delta.dx;
-                n['y'] = ((n['y'] as num?)?.toDouble() ?? 0) + d.delta.dy;
-              });
-            },
-            onPanEnd: (_) {
-              CanvasService.updateNode(
-                '${n['id']}',
-                x: (n['x'] as num?)?.toDouble(),
-                y: (n['y'] as num?)?.toDouble(),
-              );
-            },
-            child: _nodeCard(n),
-          ),
-          Positioned(
-            right: 2,
-            top: 24,
-            child: GestureDetector(
-              onPanStart: (d) {
-                _snapshot();
-                setState(() {
-                  _linkFrom = id;
-                  _linkEnd = _toCanvas(d.globalPosition);
-                });
-              },
-              onPanUpdate: (d) {
-                if (!mounted) return;
-                setState(() => _linkEnd = _toCanvas(d.globalPosition));
-              },
-              onPanEnd: (_) => _finishLink(),
-              child: Container(
-                width: 18,
-                height: 18,
-                decoration: BoxDecoration(
-                  color: Zc.accent2,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                      color: Colors.white.withOpacity(0.8), width: 1.2),
-                ),
-                child: const Icon(Icons.add, size: 12, color: Colors.white),
-              ),
-            ),
-          ),
+    Map<String, Object?>? _nodeById(String id) {
+    for (final n in _nodes) {
+      if ('${n['id']}' == id) return n;
+    }
+    return null;
+  }
+
+  void _zoomBy(double factor) {
+    final center = Offset(_viewSize.width / 2, _viewSize.height / 2);
+    final contentPoint = (center - _offset) / _scale;
+    final ns = (_scale * factor).clamp(0.35, 2.5).toDouble();
+    setState(() {
+      _scale = ns;
+      _offset = center - contentPoint * ns;
+    });
+  }
+
+  void _fitAll() {
+    if (_nodes.isEmpty || _viewSize.isEmpty) return;
+    var minX = double.infinity, minY = double.infinity;
+    var maxX = -double.infinity, maxY = -double.infinity;
+    for (final n in _nodes) {
+      final x = (n['x'] as num?)?.toDouble() ?? 0;
+      final y = (n['y'] as num?)?.toDouble() ?? 0;
+      minX = math.min(minX, x);
+      minY = math.min(minY, y);
+      maxX = math.max(maxX, x + 190);
+      maxY = math.max(maxY, y + 110);
+    }
+    const pad = 48.0;
+    final sx = (_viewSize.width - pad * 2) / math.max(1, maxX - minX);
+    final sy = (_viewSize.height - pad * 2) / math.max(1, maxY - minY);
+    final ns = math.min(sx, sy).clamp(0.35, 2.0).toDouble();
+    final contentCenter = Offset((minX + maxX) / 2, (minY + maxY) / 2);
+    setState(() {
+      _scale = ns;
+      _offset = Offset(_viewSize.width / 2, _viewSize.height / 2) -
+          contentCenter * ns;
+    });
+  }
+
+  void _resetView() {
+    setState(() {
+      _scale = 1.0;
+      _offset = Offset.zero;
+    });
+  }
+
+  Future<void> _quickAddNode() async {
+    final center = _viewSize.isEmpty
+        ? const Offset(120, 120)
+        : (_viewSize.center(Offset.zero) - _offset) / _scale;
+    _snapshot();
+    try {
+      final id = CanvasService.addNode(
+        boardId: widget.boardId,
+        type: '主题',
+        title: '新节点',
+        body: '',
+        x: center.dx - 95,
+        y: center.dy - 55,
+      );
+      _load();
+      final added = _nodeById(id);
+      if (added != null) _nodeSheet(added);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('新建节点失败，请稍后再试')));
+      }
+    }
+  }
+
+  Widget _zoomBar() {
+    Widget btn(IconData icon, String tip, VoidCallback onTap) => IconButton(
+          tooltip: tip,
+          onPressed: onTap,
+          icon: Icon(icon, size: 18, color: Zc.text2),
+          visualDensity: VisualDensity.compact,
+          constraints: const BoxConstraints.tightFor(width: 38, height: 36),
+          padding: EdgeInsets.zero,
+        );
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.68),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withOpacity(0.9)),
+        boxShadow: [
+          BoxShadow(
+              color: const Color(0xFF37525A).withOpacity(0.14),
+              blurRadius: 16,
+              offset: const Offset(0, 6)),
         ],
       ),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        btn(Icons.add, '放大', () => _zoomBy(1.18)),
+        btn(Icons.remove, '缩小', () => _zoomBy(0.85)),
+        btn(Icons.fit_screen, '适应画布', _fitAll),
+        btn(Icons.center_focus_strong, '复位', _resetView),
+      ]),
     );
   }
+
+Widget _nodeWithHandle(Map n) => Positioned(
+        left: (n['x'] as num?)?.toDouble() ?? 0,
+        top: (n['y'] as num?)?.toDouble() ?? 0,
+        child: _nodeCard(n),
+      );
 
   List<Widget> _groupBoxes() {
     final out = <Widget>[];
@@ -1073,9 +1131,9 @@ class _CanvasPageState extends State<CanvasPage> {
           width: 150,
           height: 96,
           decoration: BoxDecoration(
-            color: Colors.black.withOpacity(0.55),
+            color: Colors.white.withOpacity(0.62),
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: Zc.line),
+            border: Border.all(color: Colors.white.withOpacity(0.86)),
           ),
           child: CustomPaint(painter: _MiniPainter(map, _w, _h)),
         ),
@@ -1084,48 +1142,122 @@ class _CanvasPageState extends State<CanvasPage> {
   }
 
   Widget _canvasView(Map<String, Map<String, Object?>> map) {
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: InteractiveViewer(
-            constrained: false,
-            minScale: 0.4,
-            maxScale: 2.0,
-            boundaryMargin: const EdgeInsets.all(240),
-            panEnabled: _linkFrom == null,
-            child: SizedBox(
-              key: _canvasKey,
-              width: _w,
-              height: _h,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: CustomPaint(painter: _CanvasGridPainter()),
-                    ),
-                  ),
-                  ..._groupBoxes(),
-                  Positioned.fill(
-                    child: CustomPaint(
-                      painter: _CanvasEdgePainter(map, _edges),
-                    ),
-                  ),
-                  if (_linkFrom != null && _linkEnd != null)
-                    Positioned.fill(
-                      child: CustomPaint(
-                        painter: _LinkPainter(_linkFrom!, map, _linkEnd!),
+    return LayoutBuilder(builder: (context, c) {
+      _viewSize = Size(c.maxWidth, c.maxHeight);
+      return Stack(
+        children: [
+          Positioned.fill(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapUp: (d) {
+                final id = _hitNodeId(
+                    (d.localPosition - _offset) / _scale);
+                if (id != null) {
+                  final n = _nodeById(id);
+                  if (n != null) _nodeSheet(n);
+                }
+              },
+              onScaleStart: (d) {
+                _scaleStartFocal = d.localFocalPoint;
+                _scaleStartOffset = _offset;
+                _scaleStartScale = _scale;
+                if (d.pointerCount == 1) {
+                  final id = _hitNodeId(
+                      (d.localFocalPoint - _offset) / _scale);
+                  if (id != null) {
+                    _dragNode = id;
+                    _snapshot();
+                  }
+                }
+              },
+              onScaleUpdate: (d) {
+                if (_dragNode != null && d.pointerCount <= 1) {
+                  final n = _nodeById(_dragNode!);
+                  if (n != null) {
+                    setState(() {
+                      n['x'] = ((n['x'] as num?)?.toDouble() ?? 0) +
+                          d.focalPointDelta.dx / _scale;
+                      n['y'] = ((n['y'] as num?)?.toDouble() ?? 0) +
+                          d.focalPointDelta.dy / _scale;
+                    });
+                  }
+                  return;
+                }
+                final startFocal = _scaleStartFocal ?? d.localFocalPoint;
+                final startOffset = _scaleStartOffset ?? _offset;
+                final startScale = _scaleStartScale;
+                final newScale =
+                    (startScale * d.scale).clamp(0.35, 2.5).toDouble();
+                final contentPoint =
+                    (startFocal - startOffset) / startScale;
+                final newOffset =
+                    d.localFocalPoint - contentPoint * newScale;
+                setState(() {
+                  _scale = newScale;
+                  _offset = newOffset;
+                });
+              },
+              onScaleEnd: (d) {
+                if (_dragNode != null) {
+                  final n = _nodeById(_dragNode!);
+                  if (n != null) {
+                    CanvasService.updateNode(
+                      '${n['id']}',
+                      x: (n['x'] as num?)?.toDouble(),
+                      y: (n['y'] as num?)?.toDouble(),
+                    );
+                  }
+                  _dragNode = null;
+                }
+                _scaleStartFocal = null;
+                _scaleStartOffset = null;
+              },
+              child: ClipRect(
+                child: Stack(
+                  children: [
+                    Positioned(
+                      left: _offset.dx,
+                      top: _offset.dy,
+                      child: Transform.scale(
+                        scale: _scale,
+                        alignment: Alignment.topLeft,
+                        child: SizedBox(
+                          width: _w,
+                          height: _h,
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Positioned.fill(
+                                child: IgnorePointer(
+                                  child: CustomPaint(
+                                      painter: _CanvasGridPainter()),
+                                ),
+                              ),
+                              ..._groupBoxes(),
+                              Positioned.fill(
+                                child: IgnorePointer(
+                                  child: CustomPaint(
+                                    painter:
+                                        _CanvasEdgePainter(map, _edges),
+                                  ),
+                                ),
+                              ),
+                              for (final n in _nodes) _nodeWithHandle(n),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
-                  for (final n in _nodes) _nodeWithHandle(n),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-        _minimap(map),
-      ],
-    );
+          Positioned(right: 10, top: 10, child: _zoomBar()),
+          _minimap(map),
+        ],
+      );
+    });
   }
 
   @override
@@ -1134,7 +1266,7 @@ class _CanvasPageState extends State<CanvasPage> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
-        title: Text(widget.boardName),
+        title: Text(widget.boardName, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
           IconButton(
             tooltip: '撤销',
@@ -1177,7 +1309,7 @@ class _CanvasPageState extends State<CanvasPage> {
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: _newNode,
+        onPressed: _quickAddNode,
         icon: const Icon(Icons.add, size: 18),
         label: const Text('新节点'),
       ),
@@ -1310,7 +1442,7 @@ class _MiniPainter extends CustomPainter {
 class _CanvasGridPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final p = Paint()..color = Colors.white.withOpacity(0.05);
+    final p = Paint()..color = Zc.text3.withOpacity(0.18);
     const step = 38.0;
     for (double y = 0; y < size.height; y += step) {
       for (double x = 0; x < size.width; x += step) {
