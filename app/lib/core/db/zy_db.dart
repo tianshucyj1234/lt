@@ -527,6 +527,23 @@ CREATE INDEX IF NOT EXISTS idx_canvas_edges ON canvas_edges(board_id);
     }
   }
 
+  /// 尚未跑规则的收件箱事件（原生直接落库后由 App 补处理）
+  List<String> newEventIds({int limit = 50}) {
+    final db = _db;
+    if (db == null) return const [];
+    try {
+      return db
+          .select(
+              "SELECT c.event_id FROM inbox_cards c WHERE c.repo_id = ? AND c.state = 'new' "
+              'ORDER BY c.created_ts ASC LIMIT ?',
+              [repoId, limit])
+          .map((r) => '${r['event_id']}')
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
   /// 收件箱卡片（与原始事件联查）
   List<Map<String, Object?>> inboxCards() {
     final db = _db;
