@@ -6,15 +6,21 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
+import android.nfc.NdefMessage
+import android.nfc.NfcAdapter
+import android.provider.OpenableColumns
 import android.os.Build
 import android.os.Bundle
 import android.provider.DocumentsContract
 import android.provider.Settings
+import java.io.File
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONArray
+import org.json.JSONObject
 
 class MainActivity : FlutterActivity() {
     private val CHANNEL = "top.zhiyicy.zhiyi/native"
@@ -54,12 +60,18 @@ class MainActivity : FlutterActivity() {
                     result.success(true)
                 }
                 "pendingShares" -> result.success(pendingStrings("zy_shares"))
+                "pendingSharedFiles" -> result.success(pendingFileMaps())
+                "clearPendingSharedFiles" -> {
+                    getSharedPreferences("zy_pending", MODE_PRIVATE).edit()
+                        .putString("zy_share_files", "[]").apply()
+                    result.success(true)
+                }
                 "clearPendingShares" -> {
                     getSharedPreferences("zy_pending", MODE_PRIVATE).edit()
                         .putString("zy_shares", "[]").apply()
                     result.success(true)
                 }
-                "pendingNotifications" -> result.success(pendingMaps("zy_notifs"))
+                "pendingNotifications" -> result.success(drainNotificationDb() + pendingMaps("zy_notifs"))
                 "clearPendingNotifications" -> {
                     getSharedPreferences("zy_pending", MODE_PRIVATE).edit()
                         .putString("zy_notifs", "[]").apply()
@@ -221,16 +233,128 @@ class MainActivity : FlutterActivity() {
 
     private fun handleShare(intent: Intent?) {
         if (intent == null) return
-        if (intent.action != Intent.ACTION_SEND) return
+        val action = intent.action ?: return
+        if (action == "android.nfc.action.NDEF_DISCOVERED") {
+            handleNdef(intent)
+            return
+        }
+        if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return
         val type = intent.type ?: ""
-        if (!type.startsWith("text/")) return
-        val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() ?: return
-        if (text.isBlank()) return
-        addPending("zy_shares", text)
+        if (type.startsWith("text/")) {
+            val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() ?: return
+            if (text.isBlank()) return
+            addPending("zy_shares", text)
+            try {
+                channel?.invokeMethod("shareIncoming", text)
+            } catch (_: Exception) {
+            }
+            return
+        }
+        val uris = ArrayList<Uri>()
+        if (action == Intent.ACTION_SEND_MULTIPLE) {
+            val list = intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)
+            if (list != null) uris.addAll(list)
+        } else {
+            @Suppress("DEPRECATION")
+            val u = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+            if (u != null) uris.add(u)
+        }
+        if (uris.isEmpty()) {
+            val clip = intent.clipData
+            if (clip != null) {
+                for (i in 0 until clip.itemCount) {
+                    clip.getItemAt(i).uri?.let { uris.add(it) }
+                }
+            }
+        }
+        for (u in uris.take(5)) {
+            try {
+                val name = displayName(u)
+                val dir = File(filesDir, "incoming").apply { mkdirs() }
+                val dest = File(dir, "${System.currentTimeMillis()}_$name")
+                contentResolver.openInputStream(u)?.use { input ->
+                    dest.outputStream().use { output -> input.copyTo(output) }
+                }
+                addPendingFile(dest.absolutePath, name, type)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun displayName(uri: Uri): String {
         try {
-            channel?.invokeMethod("shareIncoming", text)
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { c ->
+                    if (c.moveToFirst()) {
+                        val n = c.getString(0)
+                        if (!n.isNullOrBlank()) return n.replace("/", "_")
+                    }
+                }
         } catch (_: Exception) {
         }
+        return "share_${System.currentTimeMillis()}"
+    }
+
+    private fun handleNdef(intent: Intent) {
+        try {
+            @Suppress("DEPRECATION")
+            val msgs = intent.getParcelableArrayExtra(NfcAdapter.EXTRA_NDEF_MESSAGES)
+                ?: return
+            val sb = StringBuilder()
+            for (m in msgs) {
+                val msg = m as? NdefMessage ?: continue
+                for (rec in msg.records) {
+                    try {
+                        rec.toUri()?.let { sb.append(it.toString()).append("\n") }
+                    } catch (_: Exception) {
+                    }
+                    try {
+                        val text = String(rec.payload ?: ByteArray(0), Charsets.UTF_8).trim()
+                        if (text.isNotEmpty()) sb.append(text).append("\n")
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+            val text = sb.toString().trim()
+            if (text.isEmpty()) return
+            addPending("zy_shares", text)
+            try {
+                channel?.invokeMethod("shareIncoming", text)
+            } catch (_: Exception) {
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun addPendingFile(path: String, name: String, mime: String) {
+        val sp = getSharedPreferences("zy_pending", MODE_PRIVATE)
+        val arr = JSONArray(sp.getString("zy_share_files", "[]"))
+        val o = JSONObject()
+        o.put("path", path)
+        o.put("name", name)
+        o.put("mime", mime)
+        arr.put(o)
+        while (arr.length() > 20) arr.remove(0)
+        sp.edit().putString("zy_share_files", arr.toString()).apply()
+        try {
+            channel?.invokeMethod("shareIncoming", name)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun pendingFileMaps(): List<Map<String, String>> {
+        val sp = getSharedPreferences("zy_pending", MODE_PRIVATE)
+        val arr = JSONArray(sp.getString("zy_share_files", "[]"))
+        val out = ArrayList<Map<String, String>>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            out.add(mapOf(
+                "path" to o.optString("path"),
+                "name" to o.optString("name"),
+                "mime" to o.optString("mime"),
+            ))
+        }
+        return out
     }
 
     private fun notifListenerEnabled(): Boolean {
@@ -254,6 +378,27 @@ class MainActivity : FlutterActivity() {
         val arr = JSONArray(sp.getString(key, "[]"))
         val out = ArrayList<String>()
         for (i in 0 until arr.length()) out.add(arr.optString(i))
+        return out
+    }
+
+    private fun drainNotificationDb(): List<Map<String, String>> {
+        val out = ArrayList<Map<String, String>>()
+        try {
+            val db = openOrCreateDatabase("zy_notifs.db", MODE_PRIVATE, null)
+            db.execSQL("CREATE TABLE IF NOT EXISTS notifs(id INTEGER PRIMARY KEY AUTOINCREMENT, app TEXT, title TEXT, text TEXT, ts INTEGER)")
+            val c = db.rawQuery("SELECT app,title,text FROM notifs ORDER BY id ASC LIMIT 200", null)
+            while (c.moveToNext()) {
+                out.add(mapOf(
+                    "app" to (c.getString(0) ?: ""),
+                    "title" to (c.getString(1) ?: ""),
+                    "text" to (c.getString(2) ?: ""),
+                ))
+            }
+            c.close()
+            db.execSQL("DELETE FROM notifs")
+            db.close()
+        } catch (_: Exception) {
+        }
         return out
     }
 
