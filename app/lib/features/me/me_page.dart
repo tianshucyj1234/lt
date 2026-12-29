@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../../core/db/zy_db.dart';
+import '../../core/settings/app_settings.dart';
 import '../../core/theme/zc.dart';
 import '../../widgets/zc_widgets.dart';
 import '../canvas/boards_page.dart';
@@ -12,6 +15,7 @@ import '../backup/backup_page.dart';
 import '../repo/repos_page.dart';
 import '../onboarding/onboarding_page.dart';
 import '../flashcards/flashcard_page.dart';
+import '../home/home_profile_sheet.dart';
 import '../import/import_page.dart';
 import '../report/report_page.dart';
 import '../settings/privacy_page.dart';
@@ -27,6 +31,46 @@ class MePage extends StatefulWidget {
 }
 
 class _MePageState extends State<MePage> {
+  @override
+  void initState() {
+    super.initState();
+    AppSettings.instance.addListener(_onSettings);
+  }
+
+  @override
+  void dispose() {
+    AppSettings.instance.removeListener(_onSettings);
+    super.dispose();
+  }
+
+  void _onSettings() {
+    if (mounted) setState(() {});
+  }
+
+  Widget _avatar() {
+    final path = AppSettings.instance.avatarPath;
+    final has = path != null && path.isNotEmpty && File(path).existsSync();
+    return Container(
+      width: 52,
+      height: 52,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white.withOpacity(0.85), width: 1.3),
+        boxShadow: [
+          BoxShadow(
+              color: const Color(0xFF37525A).withOpacity(0.14),
+              blurRadius: 14,
+              offset: const Offset(0, 5)),
+        ],
+      ),
+      child: ClipOval(
+        child: has
+            ? Image.file(File(path!), fit: BoxFit.cover)
+            : Image.asset('assets/app_icon.png', fit: BoxFit.cover),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final events = ZyDb.instance.countOf('events');
@@ -46,35 +90,25 @@ class _MePageState extends State<MePage> {
             padding: const EdgeInsets.all(20),
             child: Row(
               children: [
-                Container(
-                  width: 52,
-                  height: 52,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: const LinearGradient(
-                      colors: [Zc.accent, Zc.accent2],
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                          color: Zc.accent.withOpacity(0.35),
-                          blurRadius: 18,
-                          offset: const Offset(0, 6)),
+                _avatar(),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(AppSettings.instance.homeName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 20, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 4),
+                      Text(AppSettings.instance.homeSlogan,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 12, color: Zc.text2)),
                     ],
                   ),
-                  child: const Icon(Icons.auto_awesome,
-                      color: Colors.white, size: 24),
-                ),
-                const SizedBox(width: 16),
-                const Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('知忆',
-                        style: TextStyle(
-                            fontSize: 20, fontWeight: FontWeight.w700)),
-                    SizedBox(height: 4),
-                    Text('本地优先 · 第二大脑 + 自动化中枢',
-                        style: TextStyle(fontSize: 12, color: Zc.text2)),
-                  ],
                 ),
               ],
             ),
@@ -245,6 +279,22 @@ class _MePageState extends State<MePage> {
                 ListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.tune, color: Zc.accent),
+                  title: const Text('主页外观与名称',
+                      style: TextStyle(fontSize: 14)),
+                  subtitle: const Text('头像 / 背景 / 名字 / 标语',
+                      style: TextStyle(fontSize: 11, color: Zc.text2)),
+                  trailing: const Icon(Icons.chevron_right, color: Zc.text3),
+                  onTap: () => showModalBottomSheet<void>(
+                    context: context,
+                    isScrollControlled: true,
+                    backgroundColor: Colors.transparent,
+                    builder: (_) => const HomeProfileSheet(),
+                  ),
+                ),
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.style_outlined, color: Zc.accent),
                   title: const Text('闪卡复习', style: TextStyle(fontSize: 14)),
                   subtitle: const Text('记忆变卡片，间隔重复',
@@ -304,7 +354,7 @@ class _MePageState extends State<MePage> {
           ),
           const SizedBox(height: 24),
           const Center(
-            child: Text('知忆 v0.1.0 · 本地优先',
+            child: Text('${AppSettings.instance.homeName} v0.1.0 · 本地优先',
                 style: TextStyle(fontSize: 11, color: Zc.text3)),
           ),
         ],
