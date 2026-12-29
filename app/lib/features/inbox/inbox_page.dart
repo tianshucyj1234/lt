@@ -79,9 +79,23 @@ class _InboxPageState extends State<InboxPage>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('记一条', style: TextStyle(
-                  fontSize: 17, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 6),
+              Row(children: [
+                const Expanded(
+                  child: Text('记一条',
+                      style: TextStyle(
+                          fontSize: 17, fontWeight: FontWeight.w600)),
+                ),
+                IconButton(
+                  tooltip: '关闭',
+                  onPressed: () => Navigator.pop(ctx, false),
+                  icon: const Icon(Icons.close, size: 20, color: Zc.text2),
+                  visualDensity: VisualDensity.compact,
+                  constraints:
+                      const BoxConstraints.tightFor(width: 34, height: 34),
+                  padding: EdgeInsets.zero,
+                ),
+              ]),
+              const SizedBox(height: 2),
               const Text('先丢进来，处理交给规则与 AI',
                   style: TextStyle(fontSize: 12, color: Zc.text2)),
               const SizedBox(height: 14),
