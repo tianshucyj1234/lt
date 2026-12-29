@@ -69,22 +69,33 @@ class RepoService extends ChangeNotifier {
   }
 
   /// 从导出的仓库 JSON 新建仓库并切过去
-  Future<void> importRepo(String name, String json) async {
-    dynamic m;
-    try {
-      m = jsonDecode(json);
-    } catch (_) {
-      throw StateError('不是有效的 JSON 文件');
-    }
-    if (m is! Map || m['tables'] is! Map) {
-      throw StateError('这不是知忆仓库备份');
+  Future<void> importRepo(String name, String json, {String? pass}) async {
+    final encrypted = BackupService.isEncrypted(json);
+    if (encrypted) {
+      if (pass == null || pass.isEmpty) {
+        throw StateError('这是加密仓库文件，需要输入口令');
+      }
+    } else {
+      dynamic m;
+      try {
+        m = jsonDecode(json);
+      } catch (_) {
+        throw StateError('不是有效的 JSON 文件');
+      }
+      if (m is! Map || m['tables'] is! Map) {
+        throw StateError('这不是知忆仓库备份');
+      }
     }
     final id = 'repo_${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}';
     repos.add({'id': id, 'name': name.trim().isEmpty ? '导入的仓库' : name.trim()});
     await _save();
     await ZyDb.instance.switchRepo(id);
     try {
-      await BackupService.importJsonString(json);
+      if (encrypted) {
+        await BackupService.importEncryptedJson(json, pass!);
+      } else {
+        await BackupService.importJsonString(json);
+      }
     } catch (e) {
       await ZyDb.instance.switchRepo('default');
       activeId = 'default';
