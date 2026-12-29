@@ -7,15 +7,19 @@ import '../../features/me/me_page.dart';
 import '../../features/memory/memory_page.dart';
 import '../../features/plugins/plugins_page.dart';
 import '../../features/shell/shell_page.dart';
+import '../../features/workbench/workbench_page.dart';
 
 final GoRouter appRouter = GoRouter(
-  initialLocation: '/inbox',
+  initialLocation: '/workbench',
   routes: [
     StatefulShellRoute.indexedStack(
       builder: (BuildContext context, GoRouterState state,
               StatefulNavigationShell navigationShell) =>
           ShellPage(navigationShell: navigationShell),
       branches: [
+        StatefulShellBranch(routes: [
+          GoRoute(path: '/workbench', builder: (c, s) => const WorkbenchPage()),
+        ]),
         StatefulShellBranch(routes: [
           GoRoute(path: '/inbox', builder: (c, s) => const InboxPage()),
         ]),
