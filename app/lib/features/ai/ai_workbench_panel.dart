@@ -53,12 +53,16 @@ class _AiWorkbenchPanelState extends State<AiWorkbenchPanel> {
   static const _modelKey = 'zy_ai_workbench_provider';
   final _c = TextEditingController();
   final _scroll = ScrollController();
+  final _focus = FocusNode();
   final List<_WbMsg> _msgs = [];
   List<ProviderInfo> _providers = const [];
   String? _providerId;
   bool _busy = false;
   bool _cancel = false;
   String _status = '';
+  String? _pendingBoardId;
+  String? _pendingBoardName;
+  bool _consumingDraft = false;
 
   @override
   void initState() {
@@ -73,15 +77,37 @@ class _AiWorkbenchPanelState extends State<AiWorkbenchPanel> {
     AiDraft.pending.removeListener(_consumeDraft);
     _c.dispose();
     _scroll.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
   void _consumeDraft() {
+    if (_consumingDraft) return;
+    _consumingDraft = true;
     final v = AiDraft.take();
+    final boardId = AiDraft.takeBoard();
+    _consumingDraft = false;
     if (v == null || v.trim().isEmpty) return;
     _c.text = v;
     _c.selection = TextSelection.collapsed(offset: v.length);
-    if (mounted) setState(() {});
+    _pendingBoardId = boardId;
+    _pendingBoardName = null;
+    if (boardId != null) {
+      try {
+        for (final b in CanvasService.boards()) {
+          if ('${b['id']}' == boardId) {
+            _pendingBoardName = '${b['name'] ?? '画布'}';
+            break;
+          }
+        }
+      } catch (_) {}
+    }
+    if (mounted) {
+      setState(() {});
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focus.requestFocus();
+      });
+    }
   }
 
   void _openAiCanvas() {
@@ -92,35 +118,17 @@ class _AiWorkbenchPanelState extends State<AiWorkbenchPanel> {
 
   Future<void> _syncTurnToCanvas(String q, String answer,
       List<Map<String, Object?>> sources) async {
-    if (answer.trim().isEmpty) return;
-    try {
-      final boardId = CanvasService.ensureAiBoard();
-      final sp = await SharedPreferences.getInstance();
-      final last = sp.getString('zy_ai_canvas_last_node');
-      final refs = sources.map((m) => <String, dynamic>{
-            'memory_id': '${m['id'] ?? ''}',
-            'title': '${m['title'] ?? ''}',
-            'event_id': '${m['source_event_id'] ?? ''}',
-          }).toList();
-      final qn = CanvasService.addNode(
-        boardId: boardId,
-        type: '观点',
-        title: '提问',
-        body: q,
-      );
-      final an = CanvasService.addNode(
-        boardId: boardId,
-        type: '结论',
-        title: 'AI 回答',
-        body: answer,
-        refs: refs,
-      );
-      CanvasService.addEdge(boardId, qn, an, rel: '回答');
-      if (last != null && last.isNotEmpty) {
-        CanvasService.addEdge(boardId, last, qn, rel: '延续');
-      }
-      await sp.setString('zy_ai_canvas_last_node', an);
-    } catch (_) {}
+    final target = _pendingBoardId;
+    final hadTarget = _pendingBoardId != null;
+    _pendingBoardId = null;
+    _pendingBoardName = null;
+    if (hadTarget && mounted) setState(() {});
+    await CanvasService.syncChatTurn(
+      question: q,
+      answer: answer,
+      sources: sources,
+      boardId: target,
+    );
   }
 
   Future<void> _load() async {
@@ -457,7 +465,15 @@ class _AiWorkbenchPanelState extends State<AiWorkbenchPanel> {
       ),
     );
     if (ok != true) return;
-    setState(() => _msgs.clear());
+    setState(() {
+      _msgs.clear();
+      _pendingBoardId = null;
+      _pendingBoardName = null;
+    });
+    try {
+      final sp = await SharedPreferences.getInstance();
+      await sp.remove('zy_ai_canvas_last_node');
+    } catch (_) {}
     await _persist();
   }
 
@@ -708,11 +724,20 @@ class _AiWorkbenchPanelState extends State<AiWorkbenchPanel> {
               ),
             ]),
           ),
+          if (_pendingBoardId != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                  '本轮回答会同步到画布：${_pendingBoardName ?? '画布'}',
+                  style: const TextStyle(
+                      fontSize: 10.5, color: Zc.accent)),
+            ),
           const SizedBox(height: 8),
           Row(children: [
             Expanded(
               child: TextField(
                 controller: _c,
+                focusNode: _focus,
                 enabled: !_busy,
                 onSubmitted: _busy ? null : (_) => _send(),
                 style: const TextStyle(fontSize: 13, color: Zc.text),
