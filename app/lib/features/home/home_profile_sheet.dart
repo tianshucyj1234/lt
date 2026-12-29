@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/zc.dart';
+import '../../core/ui/holo_panel.dart';
 import '../../widgets/zc_widgets.dart';
 
 class HomeProfileSheet extends StatefulWidget {
