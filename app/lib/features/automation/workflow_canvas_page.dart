@@ -729,7 +729,7 @@ class _WorkflowCanvasPageState extends State<WorkflowCanvasPage> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       appBar: AppBar(
-        title: Text(widget.name),
+        title: Text(widget.name, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert, color: Zc.text2),
@@ -918,7 +918,7 @@ class _EdgePainter extends CustomPainter {
 class _WfGridPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final p = Paint()..color = Colors.white.withOpacity(0.05);
+    final p = Paint()..color = Zc.text3.withOpacity(0.18);
     const step = 40.0;
     for (double y = 0; y < size.height; y += step) {
       for (double x = 0; x < size.width; x += step) {
@@ -952,9 +952,9 @@ class _WfMinimap extends StatelessWidget {
         width: 154,
         height: 96,
         decoration: BoxDecoration(
-          color: Zc.bg1.withOpacity(0.82),
+          color: Colors.white.withOpacity(0.68),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: Colors.white.withOpacity(0.10)),
+          border: Border.all(color: Colors.white.withOpacity(0.85)),
           boxShadow: [
             BoxShadow(
                 color: Colors.black.withOpacity(0.35),
@@ -1031,7 +1031,7 @@ class _WfMinimapPainter extends CustomPainter {
           Paint()
             ..style = PaintingStyle.stroke
             ..strokeWidth = 0.5
-            ..color = Colors.white.withOpacity(0.25));
+            ..color = Colors.white.withOpacity(0.7));
     }
   }
 
