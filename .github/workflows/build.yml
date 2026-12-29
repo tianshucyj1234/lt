@@ -64,6 +64,11 @@ jobs:
         working-directory: app
         run: flutter pub get
 
+      - name: 兼容旧插件仓库（Gradle 9 移除 jcenter）
+        run: |
+          find ~/.pub-cache/hosted/pub.dev -type f \( -name 'build.gradle' -o -name 'build.gradle.kts' \) -print0             | xargs -0 -r grep -l 'jcenter()'             | xargs -r sed -i 's/jcenter()/mavenCentral()/g'
+          echo done
+
       - name: 编译校验（不打包）
         working-directory: app
         run: |
