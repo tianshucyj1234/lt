@@ -28,6 +28,7 @@ class _WorkflowCanvasPageState extends State<WorkflowCanvasPage> {
   double _w = 900;
   double _h = 600;
   String? _lastSavedDag;
+  final TransformationController _tc = TransformationController();
 
   static const nodeTypes = [
     'extract', 'condition', 'memory', 'summary', 'todo', 'ai',
@@ -39,6 +40,80 @@ class _WorkflowCanvasPageState extends State<WorkflowCanvasPage> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _tc.dispose();
+    super.dispose();
+  }
+
+  void _zoom(double factor) {
+    _tc.value = _tc.value.clone()..scale(factor);
+  }
+
+  void _resetView() {
+    _tc.value = Matrix4.identity();
+  }
+
+  void _autoLayout() {
+    final nodes = _nodes;
+    if (nodes.isEmpty) return;
+    final depth = <String, int>{};
+    final entry = '${_dag?['entry'] ?? ''}';
+    final queue = <String>[];
+    if (nodes.containsKey(entry)) {
+      depth[entry] = 0;
+      queue.add(entry);
+    }
+    while (queue.isNotEmpty) {
+      final cur = queue.removeAt(0);
+      final node = nodes[cur] as Map;
+      for (final k in ['next', 'onTrue', 'onFalse', 'onError']) {
+        final t = node[k];
+        if (t is String && nodes.containsKey(t) && !depth.containsKey(t)) {
+          depth[t] = (depth[cur] ?? 0) + 1;
+          queue.add(t);
+        }
+      }
+    }
+    for (final id in nodes.keys) {
+      depth.putIfAbsent(id, () => 0);
+    }
+    final rows = <int, int>{};
+    var maxX = 900.0, maxY = 600.0;
+    setState(() {
+      for (final id in nodes.keys) {
+        final d = depth[id] ?? 0;
+        final r = rows[d] ?? 0;
+        rows[d] = r + 1;
+        final p = Offset(40 + d * 210.0, 36 + r * 112.0);
+        _pos[id] = p;
+        maxX = p.dx > maxX ? p.dx + 220 : maxX;
+        maxY = p.dy > maxY ? p.dy + 120 : maxY;
+      }
+      _w = maxX.clamp(900, 2800).toDouble();
+      _h = maxY.clamp(600, 2000).toDouble();
+      final list = _dagNodes();
+      for (final n in list) {
+        final p = _pos['${n['id']}'];
+        if (p != null) n['pos'] = [p.dx, p.dy];
+      }
+      if (_dag != null) _dag!['nodes'] = list;
+    });
+    _savePositions();
+  }
+
+  Widget _tool(IconData icon, String label, VoidCallback onTap) {
+    return TextButton.icon(
+      onPressed: onTap,
+      icon: Icon(icon, size: 15, color: Zc.text2),
+      label: Text(label, style: const TextStyle(fontSize: 11, color: Zc.text2)),
+      style: TextButton.styleFrom(
+        visualDensity: VisualDensity.compact,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+      ),
+    );
   }
 
   void _load() {
@@ -543,6 +618,29 @@ class _WorkflowCanvasPageState extends State<WorkflowCanvasPage> {
     _saveDag();
   }
 
+  IconData _typeIcon(String type) {
+    switch (type) {
+      case 'extract': return Icons.filter_alt_outlined;
+      case 'condition': return Icons.call_split;
+      case 'diagnose': return Icons.biotech_outlined;
+      case 'memory': return Icons.psychology_outlined;
+      case 'summary': return Icons.summarize_outlined;
+      case 'todo': return Icons.checklist_outlined;
+      case 'todosFromText': return Icons.playlist_add_check;
+      case 'ai': return Icons.auto_awesome;
+      case 'notify': return Icons.notifications_active_outlined;
+      case 'http': return Icons.http;
+      case 'confirm': return Icons.help_outline;
+      case 'file': return Icons.insert_drive_file_outlined;
+      case 'calendar': return Icons.event_outlined;
+      case 'script': return Icons.code;
+      case 'shizuku': return Icons.terminal;
+      case 'autoFill': return Icons.keyboard_outlined;
+      case 'stop': return Icons.stop_circle_outlined;
+      default: return Icons.widgets_outlined;
+    }
+  }
+
   Color _typeColor(String type) {
     switch (type) {
       case 'extract':
@@ -602,11 +700,19 @@ class _WorkflowCanvasPageState extends State<WorkflowCanvasPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('${node['type']}',
-                    style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: color)),
+                Row(children: [
+                  Icon(_typeIcon('${node['type']}'), size: 14, color: color),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text('${node['type']}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: color)),
+                  ),
+                ]),
                 const SizedBox(height: 2),
                 Text(id,
                     style: const TextStyle(fontSize: 10.5, color: Zc.text3)),
@@ -654,53 +760,83 @@ class _WorkflowCanvasPageState extends State<WorkflowCanvasPage> {
                   style: TextStyle(fontSize: 12, color: Zc.text3)))
           : Column(
               children: [
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(20, 4, 20, 6),
-                  child: Text('画布预览：双指缩放 · 单指拖动节点（位置自动保存）· 点节点看配置',
-                      style: TextStyle(fontSize: 11, color: Zc.text3)),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 2, 12, 6),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(children: [
+                      _tool(Icons.add, '节点', _addNode),
+                      _tool(Icons.link, '连线', _connect),
+                      _tool(Icons.auto_awesome_motion, '自动布局', _autoLayout),
+                      _tool(Icons.zoom_in, '放大', () => _zoom(1.2)),
+                      _tool(Icons.zoom_out, '缩小', () => _zoom(0.84)),
+                      _tool(Icons.fit_screen, '复位', _resetView),
+                      _tool(Icons.play_circle_outline, '试跑', _dryRunDialog),
+                      const SizedBox(width: 6),
+                      const Text('双指缩放 · 拖动节点即保存 · 点节点看配置',
+                          style: TextStyle(fontSize: 10, color: Zc.text3)),
+                    ]),
+                  ),
                 ),
                 Expanded(
-                  child: InteractiveViewer(
-                    constrained: false,
-                    minScale: 0.4,
-                    maxScale: 2.0,
-                    boundaryMargin: const EdgeInsets.all(240),
-                    child: SizedBox(
-                      width: _w,
-                      height: _h,
-                      child: Stack(
-                        children: [
-                          Positioned.fill(
-                            child: IgnorePointer(
-                              child: CustomPaint(painter: _WfGridPainter()),
-                            ),
-                          ),
-                          Positioned.fill(
-                            child: CustomPaint(
-                              painter: _EdgePainter(_nodes, _pos),
-                            ),
-                          ),
-                          for (final id in _nodes.keys)
-                            if (_pos[id] != null)
-                              Positioned(
-                                left: _pos[id]!.dx,
-                                top: _pos[id]!.dy,
-                                child: GestureDetector(
-                                  onTap: () =>
-                                      _showNode(_nodes[id] as Map),
-                                  onPanUpdate: (d) {
-                                    setState(() {
-                                      _pos[id] = _pos[id]! + d.delta;
-                                    });
-                                  },
-                                  onPanEnd: (_) => _savePositions(),
-                                  child: _nodeCard(
-                                      id, _nodes[id] as Map),
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: InteractiveViewer(
+                          transformationController: _tc,
+                          constrained: false,
+                          minScale: 0.4,
+                          maxScale: 2.0,
+                          boundaryMargin: const EdgeInsets.all(240),
+                          child: SizedBox(
+                            width: _w,
+                            height: _h,
+                            child: Stack(
+                              children: [
+                                Positioned.fill(
+                                  child: IgnorePointer(
+                                    child: CustomPaint(painter: _WfGridPainter()),
+                                  ),
                                 ),
-                              ),
-                        ],
+                                Positioned.fill(
+                                  child: CustomPaint(
+                                    painter: _EdgePainter(_nodes, _pos),
+                                  ),
+                                ),
+                                for (final id in _nodes.keys)
+                                  if (_pos[id] != null)
+                                    Positioned(
+                                      left: _pos[id]!.dx,
+                                      top: _pos[id]!.dy,
+                                      child: GestureDetector(
+                                        onTap: () =>
+                                            _showNode(_nodes[id] as Map),
+                                        onPanUpdate: (d) {
+                                          setState(() {
+                                            _pos[id] = _pos[id]! + d.delta;
+                                          });
+                                        },
+                                        onPanEnd: (_) => _savePositions(),
+                                        child: _nodeCard(
+                                            id, _nodes[id] as Map),
+                                      ),
+                                    ),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
+                      Positioned(
+                        right: 12,
+                        bottom: 12,
+                        child: _WfMinimap(
+                          nodes: _nodes,
+                          pos: _pos,
+                          canvasW: _w,
+                          canvasH: _h,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -750,6 +886,26 @@ class _EdgePainter extends CustomPainter {
             Paint()
               ..color = Zc.accent.withOpacity(0.18)
               ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
+        final label = k == 'onTrue'
+            ? '是'
+            : (k == 'onFalse' ? '否' : (k == 'onError' ? '异常' : ''));
+        if (label.isNotEmpty) {
+          final tp = TextPainter(
+            text: TextSpan(
+                text: label,
+                style: const TextStyle(fontSize: 8.5, color: Zc.text2)),
+            textDirection: TextDirection.ltr,
+          )..layout();
+          final mid = Offset((a.dx + b.dx) / 2, (a.dy + b.dy) / 2);
+          final r = RRect.fromRectAndRadius(
+            Rect.fromCenter(
+                center: mid, width: tp.width + 10, height: tp.height + 5),
+            const Radius.circular(6),
+          );
+          canvas.drawRRect(
+              r, Paint()..color = Zc.bg1.withOpacity(0.88));
+          tp.paint(canvas, Offset(mid.dx - tp.width / 2, mid.dy - tp.height / 2));
+        }
       }
     }
   }
@@ -773,4 +929,112 @@ class _WfGridPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_WfGridPainter old) => false;
+}
+
+
+/// 规则画布小地图：节点/连线缩略图（装饰+定位，不拦截手势）
+class _WfMinimap extends StatelessWidget {
+  final Map<String, dynamic> nodes;
+  final Map<String, Offset> pos;
+  final double canvasW;
+  final double canvasH;
+  const _WfMinimap({
+    required this.nodes,
+    required this.pos,
+    required this.canvasW,
+    required this.canvasH,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Container(
+        width: 154,
+        height: 96,
+        decoration: BoxDecoration(
+          color: Zc.bg1.withOpacity(0.82),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.white.withOpacity(0.10)),
+          boxShadow: [
+            BoxShadow(
+                color: Colors.black.withOpacity(0.35),
+                blurRadius: 16,
+                offset: const Offset(0, 6))
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: CustomPaint(
+            painter: _WfMinimapPainter(
+              nodes: nodes,
+              pos: pos,
+              canvasW: canvasW,
+              canvasH: canvasH,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WfMinimapPainter extends CustomPainter {
+  final Map<String, dynamic> nodes;
+  final Map<String, Offset> pos;
+  final double canvasW;
+  final double canvasH;
+  _WfMinimapPainter({
+    required this.nodes,
+    required this.pos,
+    required this.canvasW,
+    required this.canvasH,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (canvasW <= 0 || canvasH <= 0) return;
+    final scale = math.min((size.width - 12) / canvasW,
+        (size.height - 12) / canvasH);
+    final dx = (size.width - canvasW * scale) / 2;
+    final dy = (size.height - canvasH * scale) / 2;
+    Offset map(Offset p) => Offset(dx + p.dx * scale, dy + p.dy * scale);
+    if (scale <= 0) return;
+    final line = Paint()
+      ..color = Colors.white.withOpacity(0.13)
+      ..strokeWidth = 0.6;
+    for (final entry in nodes.entries) {
+      final from = pos[entry.key];
+      if (from == null) continue;
+      final node = entry.value as Map;
+      for (final k in ['next', 'onTrue', 'onFalse', 'onError']) {
+        final t = node[k];
+        if (t is! String) continue;
+        final to = pos[t];
+        if (to == null) continue;
+        canvas.drawLine(
+            map(Offset(from.dx + 166, from.dy + 30)),
+            map(Offset(to.dx, to.dy + 30)),
+            line);
+      }
+    }
+    for (final entry in nodes.entries) {
+      final p = pos[entry.key];
+      if (p == null) continue;
+      final r = RRect.fromRectAndRadius(
+        Rect.fromLTWH(
+            map(p).dx, map(p).dy, 166 * scale, 50 * scale),
+        Radius.circular(2),
+      );
+      canvas.drawRRect(r, Paint()..color = Zc.accent.withOpacity(0.42));
+      canvas.drawRRect(
+          r,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 0.5
+            ..color = Colors.white.withOpacity(0.25));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_WfMinimapPainter old) => true;
 }
