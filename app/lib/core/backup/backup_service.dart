@@ -90,7 +90,7 @@ class BackupService {
     }
   }
 
-  static Future<void> importEncryptedJson(String raw, String pass) async {
+  static Future<String> decryptEncryptedJson(String raw, String pass) async {
     final m = jsonDecode(raw);
     if (m is! Map || '${m['format']}' != 'enc-v1') {
       throw StateError('不是加密备份');
@@ -106,7 +106,52 @@ class BackupService {
       SecretBox(data, nonce: nonce, mac: Mac(mac)),
       secretKey: key,
     );
-    await importJsonString(utf8.decode(clear));
+    return utf8.decode(clear);
+  }
+
+  static Future<void> importEncryptedJson(String raw, String pass) async {
+    await importJsonString(await decryptEncryptedJson(raw, pass));
+  }
+
+  /// 合并：把另一份备份中存在、本地没有的行插入（不删除、不覆盖本地）
+  static Future<void> mergeJsonString(String rawJson) async {
+    final raw = ZyDb.instance.raw;
+    if (raw == null) throw StateError('数据库未就绪');
+    final m = jsonDecode(rawJson);
+    if (m is! Map || m['tables'] is! Map) throw StateError('备份格式不对');
+    final tmap = m['tables'] as Map;
+    raw.execute('BEGIN IMMEDIATE');
+    try {
+      for (final t in tables) {
+        final rows = tmap[t];
+        if (rows is! List) continue;
+        for (final r in rows) {
+          if (r is! Map) continue;
+          final keys = r.keys.map((e) => '$e').toList();
+          final ph = List.filled(keys.length, '?').join(',');
+          raw.execute(
+            'INSERT OR IGNORE INTO $t(${keys.join(',')}) VALUES($ph)',
+            keys.map((k) => r[k]).toList(),
+          );
+        }
+      }
+      raw.execute('COMMIT');
+    } catch (e) {
+      raw.execute('ROLLBACK');
+      rethrow;
+    }
+  }
+
+  /// 恢复演练：只解析并统计，不写库
+  static Map<String, dynamic> preview(String rawJson) {
+    final m = jsonDecode(rawJson);
+    if (m is! Map || m['tables'] is! Map) throw StateError('备份格式不对');
+    final tmap = m['tables'] as Map;
+    final counts = <String, int>{};
+    for (final e in tmap.entries) {
+      counts['${e.key}'] = e.value is List ? (e.value as List).length : 0;
+    }
+    return {'ts': m['ts'], 'tables': counts};
   }
 
   static Future<File> saveLocal(String name, String content) async {
@@ -116,16 +161,19 @@ class BackupService {
   }
 
   /// 每天早上第一次打开应用时自动备份（若用户开启）
-  static Future<void> maybeAutoBackup() async {
+  static Future<bool> maybeAutoBackup() async {
     try {
       final sp = await SharedPreferences.getInstance();
-      if (sp.getBool('zy_auto_backup') != true) return;
+      if (sp.getBool('zy_auto_backup') != true) return false;
       final last = sp.getInt('zy_last_auto_backup') ?? 0;
       final now = DateTime.now().millisecondsSinceEpoch;
-      if (now - last < const Duration(hours: 24).inMilliseconds) return;
+      if (now - last < const Duration(hours: 24).inMilliseconds) return false;
       await export();
       await sp.setInt('zy_last_auto_backup', now);
-    } catch (_) {}
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   static Future<File> export() async {
