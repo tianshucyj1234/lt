@@ -103,7 +103,7 @@ class _RetrievalDebugPageState extends State<RetrievalDebugPage> {
                   hintText: '输入测试问题…',
                   hintStyle: const TextStyle(fontSize: 12, color: Zc.text3),
                   filled: true,
-                  fillColor: Colors.white.withOpacity(0.04),
+                  fillColor: Zc.inputFill,
                   contentPadding:
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   border: OutlineInputBorder(
