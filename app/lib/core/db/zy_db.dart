@@ -463,6 +463,36 @@ CREATE INDEX IF NOT EXISTS idx_canvas_edges ON canvas_edges(board_id);
     );
   }
 
+  String createWorkflow({
+    required String name,
+    required String dagJson,
+    String triggerJson = '{}',
+    int priority = 0,
+  }) {
+    final db = _db;
+    if (db == null) throw StateError('数据库未就绪');
+    final id = _newId('wf');
+    final now = DateTime.now().millisecondsSinceEpoch;
+    db.execute(
+      'INSERT INTO workflow_defs(id, repo_id, name, enabled, version, dag_json, trigger_json, priority, created_ts, updated_ts) '
+      'VALUES(?,?,?,?,?,?,?,?,?,?)',
+      [id, repoId, name, 1, 1, dagJson, triggerJson, priority, now, now],
+    );
+    logOp('workflow', id, 'create', {'name': name});
+    return id;
+  }
+
+  String duplicateWorkflow(String sourceId, String name) {
+    final src = workflowDefById(sourceId);
+    if (src == null) throw StateError('模板不存在');
+    return createWorkflow(
+      name: name,
+      dagJson: '${src['dag_json'] ?? '{}'}',
+      triggerJson: '${src['trigger_json'] ?? '{}'}',
+      priority: (src['priority'] as int?) ?? 0,
+    );
+  }
+
   void insertTodo({
     required String title,
     int? due,
