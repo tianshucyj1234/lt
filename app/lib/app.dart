@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'core/router/app_router.dart';
+import 'core/repo/repo_service.dart';
+import 'core/settings/app_settings.dart';
 import 'core/theme/zc_theme.dart';
 
 class ZhiyiApp extends StatelessWidget {
@@ -11,17 +13,24 @@ class ZhiyiApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp.router(
-      title: '知忆',
-      debugShowCheckedModeBanner: false,
-      theme: buildZcTheme(),
-      routerConfig: appRouter,
-      builder: (context, child) {
-        // 数据库未就绪时，在顶层给出明确人话提示（不崩溃）
-        if (!dbReady) {
-          return _StartupError(message: dbError ?? '本地存储暂时打不开');
-        }
-        return child ?? const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: Listenable.merge(
+          [AppSettings.instance, RepoService.instance]),
+      builder: (context, _) {
+        return MaterialApp.router(
+          key: ValueKey('zy-repo-${RepoService.instance.epoch}'),
+          title: '知忆',
+          debugShowCheckedModeBanner: false,
+          theme: buildZcTheme(minimal: AppSettings.instance.minimalTheme),
+          routerConfig: appRouter,
+          builder: (context, child) {
+            // 数据库未就绪时，在顶层给出明确人话提示（不崩溃）
+            if (!dbReady) {
+              return _StartupError(message: dbError ?? '本地存储暂时打不开');
+            }
+            return child ?? const SizedBox.shrink();
+          },
+        );
       },
     );
   }
