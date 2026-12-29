@@ -29,7 +29,7 @@ class _BarsPainter extends CustomPainter {
     if (values.isEmpty) return;
     final maxV = math.max(1, values.reduce(math.max));
     final grid = Paint()
-      ..color = Colors.white.withOpacity(0.045)
+      ..color = Zc.text3.withOpacity(0.18)
       ..strokeWidth = 0.5;
     for (var i = 1; i <= 3; i++) {
       final y = size.height * i / 4;
@@ -100,7 +100,7 @@ class _RingPainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 4
-        ..color = Colors.white.withOpacity(0.08),
+        ..color = Zc.text3.withOpacity(0.14),
     );
     canvas.drawArc(
       Rect.fromCircle(center: c, radius: r),
