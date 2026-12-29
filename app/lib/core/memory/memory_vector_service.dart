@@ -2,6 +2,8 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import '../db/zy_db.dart';
+import '../provider/provider_service.dart';
+import '../settings/app_settings.dart';
 
 /// 本地向量检索：哈希字符二元组 64 维向量 + 余弦相似度（不联网、不调用模型）
 class MemoryVectorService {
@@ -50,18 +52,19 @@ class MemoryVectorService {
   }
 
   static List<int> _encode(List<double> v) {
-    final bd = ByteData(dim * 4);
-    for (var i = 0; i < dim; i++) {
+    final bd = ByteData(v.length * 4);
+    for (var i = 0; i < v.length; i++) {
       bd.setFloat32(i * 4, v[i], Endian.little);
     }
     return bd.buffer.asUint8List();
   }
 
   static List<double> _decode(List<int> b) {
-    final v = List<double>.filled(dim, 0);
-    if (b.length < dim * 4) return v;
+    final n = b.length ~/ 4;
+    final v = List<double>.filled(n, 0);
+    if (n == 0) return v;
     final bd = ByteData.sublistView(Uint8List.fromList(b));
-    for (var i = 0; i < dim; i++) {
+    for (var i = 0; i < n; i++) {
       v[i] = bd.getFloat32(i * 4, Endian.little);
     }
     return v;
@@ -69,13 +72,14 @@ class MemoryVectorService {
 
   static double _cos(List<double> a, List<double> b) {
     var s = 0.0;
-    for (var i = 0; i < dim; i++) {
+    final n = a.length < b.length ? a.length : b.length;
+    for (var i = 0; i < n; i++) {
       s += a[i] * b[i];
     }
     return s;
   }
 
-  static Future<int> indexAll() async {
+  static Future<int> indexAll({String? providerId}) async {
     final raw = ZyDb.instance.raw;
     if (raw == null) return 0;
     var n = 0;
@@ -87,13 +91,31 @@ class MemoryVectorService {
           .map((r) => Map<String, Object?>.from(r))
           .toList();
       final now = DateTime.now().millisecondsSinceEpoch;
+      if (providerId != null) {
+        final texts = rows
+            .map((r) => '${r['title'] ?? ''} ${r['body'] ?? ''}')
+            .toList();
+        final emb = await ProviderService.embed(
+            providerId: providerId, texts: texts);
+        for (var i = 0; i < rows.length && i < emb.length; i++) {
+          final v = emb[i];
+          raw.execute(
+            'INSERT OR REPLACE INTO embeddings(memory_id, repo_id, model, dim, vec, vec_norm, ts) '
+            'VALUES(?,?,?,?,?,?,?)',
+            [rows[i]['id'], ZyDb.instance.repoId, 'remote:$providerId',
+             v.length, _encode(v), 1.0, now],
+          );
+          n++;
+        }
+        return n;
+      }
       for (final r in rows) {
         final text = '${r['title'] ?? ''} ${r['body'] ?? ''}';
         final v = embed(text);
         raw.execute(
           'INSERT OR REPLACE INTO embeddings(memory_id, repo_id, model, dim, vec, vec_norm, ts) '
           'VALUES(?,?,?,?,?,?,?)',
-          [r['id'], ZyDb.instance.repoId, model, dim, _encode(v), 1.0, now],
+          [r['id'], ZyDb.instance.repoId, model, v.length, _encode(v), 1.0, now],
         );
         n++;
       }
@@ -102,11 +124,19 @@ class MemoryVectorService {
   }
 
   static Future<List<Map<String, Object?>>> search(String query,
-      {int limit = 8}) async {
+      {int limit = 8, String? providerId}) async {
     final raw = ZyDb.instance.raw;
     if (raw == null) return const [];
-    await indexAll();
-    final q = embed(query);
+    List<double> q;
+    if (providerId != null) {
+      await indexAll(providerId: providerId);
+      final emb = await ProviderService.embed(
+          providerId: providerId, texts: [query]);
+      q = emb.isEmpty ? embed(query) : emb.first;
+    } else {
+      await indexAll();
+      q = embed(query);
+    }
     final out = <Map<String, Object?>>[];
     try {
       final rows = raw
@@ -120,6 +150,7 @@ class MemoryVectorService {
           .toList();
       for (final r in rows) {
         final vec = _decode((r['vec'] as List).cast<int>());
+        if (vec.length != q.length) continue;
         final score = _cos(q, vec);
         if (score <= 0.05) continue;
         out.add({
@@ -139,6 +170,7 @@ class MemoryVectorService {
       return const [];
     }
   }
+
 }
 
 /// 关键词 + 向量混合检索
@@ -148,7 +180,18 @@ class MemorySearchService {
   static Future<List<Map<String, Object?>>> retrieve(String query,
       {int limit = 6}) async {
     final kw = ZyDb.instance.retrieveMemories(query, limit: limit * 2);
-    final vec = await MemoryVectorService.search(query, limit: limit * 2);
+    List<Map<String, Object?>> vec = const [];
+    final pid = AppSettings.instance.remoteEmbedding ? ProviderService.firstId() : null;
+    if (pid != null) {
+      try {
+        vec = await MemoryVectorService.search(query,
+            limit: limit * 2, providerId: pid);
+      } catch (_) {
+        vec = await MemoryVectorService.search(query, limit: limit * 2);
+      }
+    } else {
+      vec = await MemoryVectorService.search(query, limit: limit * 2);
+    }
     final merged = <String, Map<String, Object?>>{};
     for (var i = 0; i < kw.length; i++) {
       final m = Map<String, Object?>.from(kw[i]);
