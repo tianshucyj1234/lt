@@ -343,6 +343,48 @@ class RuleEngine {
               }
             }
             break;
+          case 'calendar': {
+            final rawTitle = _interp('${node['title'] ?? ''}', ctx);
+            final title = rawTitle.trim().isEmpty ? '日程' : rawTitle.trim();
+            final hours = (node['dueHours'] as num?)?.toInt() ?? 24;
+            final start = DateTime.now().add(Duration(hours: hours));
+            final end = start.add(const Duration(hours: 1));
+            if (!dryRun) {
+              try {
+                String stamp(DateTime d) => d
+                    .toUtc()
+                    .toIso8601String()
+                    .split('.')
+                    .first
+                    .replaceAll('-', '')
+                    .replaceAll(':', '') +
+                    'Z';
+                final dir = await getApplicationDocumentsDirectory();
+                final f = File(p.join(
+                    dir.path, 'exports', 'zhiyi_${db.newId('cal')}.ics'));
+                await f.parent.create(recursive: true);
+                final ics = 'BEGIN:VCALENDAR\nVERSION:2.0\n'
+                    'PRODID:-//ZhiYi//Calendar//ZH\nBEGIN:VEVENT\n'
+                    'UID:${db.newId('uid')}\nDTSTAMP:${stamp(DateTime.now())}\n'
+                    'DTSTART:${stamp(start)}\nDTEND:${stamp(end)}\n'
+                    'SUMMARY:${title.replaceAll('\n', ' ')}\n'
+                    'END:VEVENT\nEND:VCALENDAR\n';
+                await f.writeAsString(ics);
+                ctx['calendar_path'] = f.path;
+              } catch (_) {}
+            }
+            produced = true;
+            next = node['next'] as String?;
+            break;
+          }
+          case 'script': {
+            // 受限脚本：只做 {{ctx}} 模板插值，不执行任意代码
+            final out = _interp('${node['template'] ?? ''}', ctx);
+            ctx['${node['as'] ?? 'script'}'] = out;
+            if (out.trim().isNotEmpty) produced = true;
+            next = node['next'] as String?;
+            break;
+          }
           case 'confirm':
             needsConfirm = true;
             ctx['__confirm'] = true;
