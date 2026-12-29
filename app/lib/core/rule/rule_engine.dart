@@ -1,20 +1,28 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import '../db/zy_db.dart';
 import '../event/zy_event.dart';
 import '../diagnosis/diagnosis_service.dart';
 import '../memory/memory_service.dart';
+import '../platform/platform_bridge.dart';
 import '../provider/provider_service.dart';
+import 'package:http/http.dart' as http;
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 
 class RuleResult {
   final bool produced;
   final String summary;
   final String runId;
+  final bool needsConfirm;
 
   const RuleResult({
     required this.produced,
     required this.summary,
     required this.runId,
+    this.needsConfirm = false,
   });
 }
 
@@ -36,6 +44,7 @@ class RuleEngine {
     final defs = db.workflowDefsForRun();
     var produced = false;
     var runId = '';
+    var anyConfirm = false;
     final summaries = <String>[];
 
     for (final def in defs) {
@@ -43,11 +52,17 @@ class RuleEngine {
       final r = await _runRule(def, ev);
       if (r.runId.isNotEmpty) runId = r.runId;
       if (r.produced) produced = true;
+      if (r.needsConfirm) anyConfirm = true;
       if (r.summary.isNotEmpty) summaries.add(r.summary);
     }
 
     final summary = summaries.join('；');
-    if (produced) {
+    if (anyConfirm) {
+      db.updateInboxCardForEvent(eventId,
+          state: 'needs_review',
+          reasonCode: 'confirm',
+          reasonDetail: summary.isEmpty ? '规则在等你确认' : summary);
+    } else if (produced) {
       db.updateInboxCardForEvent(eventId,
           state: 'processed', summary: summary);
     } else {
@@ -56,7 +71,70 @@ class RuleEngine {
           reasonCode: 'parse_failed',
           reasonDetail: '规则没命中，需要你看一眼');
     }
-    return RuleResult(produced: produced, summary: summary, runId: runId);
+    return RuleResult(
+        produced: produced,
+        summary: summary,
+        runId: runId,
+        needsConfirm: anyConfirm);
+  }
+
+  /// 试跑：不落库、不真正发通知/请求/写文件、不调用模型，只返回路径轨迹
+  static Future<List<Map<String, dynamic>>> dryRun(
+      String workflowId, String text) async {
+    final db = ZyDb.instance;
+    if (db.raw == null) return [];
+    final def = db.workflowDefById(workflowId);
+    if (def == null) return [];
+    final ev = ZyEvent(
+      id: 'dry',
+      source: 'manual',
+      type: 'text',
+      title: '试跑',
+      originalText: text,
+      ts: DateTime.now().millisecondsSinceEpoch,
+    );
+    final trace = <Map<String, dynamic>>[];
+    await _runRule(def, ev, dryRun: true, trace: trace);
+    return trace;
+  }
+
+  /// 返回 DAG 中的环路（没有则返回空）
+  static List<String> findCycle(Map<String, dynamic> dag) {
+    final nodes = <String, Map<String, dynamic>>{};
+    for (final n in (dag['nodes'] as List? ?? <dynamic>[])) {
+      if (n is Map) nodes['${n['id']}'] = Map<String, dynamic>.from(n);
+    }
+    final color = <String, int>{};
+    final stack = <String>[];
+    final cycle = <String>[];
+    bool dfs(String id) {
+      if (color[id] == 1) {
+        final idx = stack.indexOf(id);
+        cycle.addAll(stack.sublist(idx < 0 ? 0 : idx));
+        cycle.add(id);
+        return true;
+      }
+      if (color[id] == 2) return false;
+      color[id] = 1;
+      stack.add(id);
+      final n = nodes[id];
+      if (n != null) {
+        for (final k in ['next', 'onTrue', 'onFalse', 'onError']) {
+          final t = n[k];
+          if (t is String && nodes.containsKey(t)) {
+            if (dfs(t)) return true;
+          }
+        }
+      }
+      stack.removeLast();
+      color[id] = 2;
+      return false;
+    }
+
+    for (final id in nodes.keys) {
+      if (dfs(id)) break;
+    }
+    return cycle;
   }
 
   static bool _triggerMatches(Map<String, Object?> def, ZyEvent ev) {
@@ -74,28 +152,33 @@ class RuleEngine {
   }
 
   static Future<RuleResult> _runRule(
-      Map<String, Object?> def, ZyEvent ev) async {
+      Map<String, Object?> def, ZyEvent ev,
+      {bool dryRun = false, List<Map<String, dynamic>>? trace}) async {
     final db = ZyDb.instance;
     final raw = db.raw;
     if (raw == null) {
       return const RuleResult(produced: false, summary: '', runId: '');
     }
-    final runId = db.newId('run');
+    final runId =
+        dryRun ? 'dry_${DateTime.now().millisecondsSinceEpoch}' : db.newId('run');
     final now = DateTime.now().millisecondsSinceEpoch;
     final workflowId = '${def['id']}';
-    raw.execute(
-      'INSERT INTO workflow_runs(id, repo_id, workflow_id, workflow_version, '
-      'trigger_event_id, status, started) VALUES(?,?,?,?,?,?,?)',
-      [runId, db.repoId, workflowId, (def['version'] as int?) ?? 1, ev.id,
-       'running', now],
-    );
+    final timeoutMs = ((def['timeoutSec'] as num?)?.toInt() ?? 60) * 1000;
+    if (!dryRun) {
+      raw.execute(
+        'INSERT INTO workflow_runs(id, repo_id, workflow_id, workflow_version, '
+        'trigger_event_id, status, started) VALUES(?,?,?,?,?,?,?)',
+        [runId, db.repoId, workflowId, (def['version'] as int?) ?? 1, ev.id,
+         'running', now],
+      );
+    }
 
     Map<String, dynamic> dag;
     try {
       dag = Map<String, dynamic>.from(
           jsonDecode('${def['dag_json']}') as Map);
     } catch (_) {
-      _finishRun(raw, runId, 'failed', now, 'dag 解析失败');
+      if (!dryRun) _finishRun(raw, runId, 'failed', now, 'dag 解析失败');
       return RuleResult(produced: false, summary: '', runId: runId);
     }
 
@@ -105,6 +188,16 @@ class RuleEngine {
         nodes['${n['id']}'] = Map<String, dynamic>.from(n);
       }
     }
+    final cycle = findCycle(dag);
+    if (cycle.isNotEmpty) {
+      if (!dryRun) {
+        _finishRun(raw, runId, 'failed', now, '规则存在环路：${cycle.join(' → ')}');
+      }
+      trace?.add(
+          {'status': 'failed', 'message': '规则存在环路：${cycle.join(' → ')}'});
+      return const RuleResult(produced: false, summary: '', runId: '');
+    }
+
     final ctx = <String, dynamic>{
       'event': {
         'id': ev.id,
@@ -120,11 +213,17 @@ class RuleEngine {
     var nodeId = '${dag['entry'] ?? ''}';
     var steps = 0;
     var produced = false;
+    var needsConfirm = false;
     String? lastSummary;
 
     try {
       while (nodes.containsKey(nodeId) && steps < 50) {
         steps++;
+        if (DateTime.now().millisecondsSinceEpoch - now > timeoutMs) {
+          if (!dryRun) _finishRun(raw, runId, 'timeout', now, '超过规则超时时间');
+          trace?.add({'status': 'timeout', 'message': '超过规则超时时间'});
+          break;
+        }
         final node = nodes[nodeId]!;
         final nodeType = '${node['type']}';
         final started = DateTime.now().millisecondsSinceEpoch;
@@ -161,12 +260,14 @@ class RuleEngine {
           case 'memory':
             final title = _interp('${node['title'] ?? ''}', ctx);
             final body = _interp('${node['body'] ?? ''}', ctx);
-            await MemoryService.save(
-              layer: '${node['layer'] ?? 'episodic'}',
-              title: title,
-              body: body,
-              sourceEventId: ev.id,
-            );
+            if (!dryRun) {
+              await MemoryService.save(
+                layer: '${node['layer'] ?? 'episodic'}',
+                title: title,
+                body: body,
+                sourceEventId: ev.id,
+              );
+            }
             produced = true;
             next = node['next'] as String?;
             break;
@@ -177,12 +278,91 @@ class RuleEngine {
           case 'todo':
             final title = _interp('${node['title'] ?? ''}', ctx);
             final hours = (node['dueHours'] as num?)?.toInt() ?? 24;
-            db.insertTodo(
-              title: title,
-              due: DateTime.now()
-                  .add(Duration(hours: hours))
-                  .millisecondsSinceEpoch,
-            );
+            if (!dryRun) {
+              db.insertTodo(
+                title: title,
+                due: DateTime.now()
+                    .add(Duration(hours: hours))
+                    .millisecondsSinceEpoch,
+              );
+            }
+            produced = true;
+            next = node['next'] as String?;
+            break;
+          case 'notify':
+            final title = _interp('${node['title'] ?? '知忆'}', ctx);
+            final body = _interp('${node['body'] ?? ''}', ctx);
+            if (!dryRun) {
+              try {
+                await PlatformBridge.notifyLocal(title, body);
+              } catch (_) {}
+            }
+            produced = true;
+            ctx['notify_body'] = body;
+            next = node['next'] as String?;
+            break;
+          case 'http':
+            final url = _interp('${node['url'] ?? ''}', ctx).trim();
+            final method = '${node['method'] ?? 'GET'}'.toUpperCase();
+            final headers = <String, String>{};
+            if (node['headers'] is Map) {
+              for (final e in (node['headers'] as Map).entries) {
+                headers['${e.key}'] = _interp('${e.value}', ctx);
+              }
+            }
+            final body = _interp('${node['body'] ?? ''}', ctx);
+            final asKey = '${node['as'] ?? 'http'}';
+            if (url.isEmpty) {
+              ctx['__http_error'] = 'url 为空';
+              next = '${node['onError'] ?? node['next'] ?? ''}';
+            } else if (dryRun) {
+              ctx[asKey] = '（试跑：未发起请求）';
+              produced = true;
+              next = node['next'] as String?;
+            } else {
+              try {
+                final uri = Uri.parse(url);
+                final resp = method == 'POST'
+                    ? await http
+                        .post(uri, headers: headers, body: body)
+                        .timeout(const Duration(seconds: 20))
+                    : await http
+                        .get(uri, headers: headers)
+                        .timeout(const Duration(seconds: 20));
+                ctx[asKey] = resp.body;
+                ctx['http_status'] = resp.statusCode;
+                produced = true;
+                if (resp.statusCode >= 400 && node['onError'] != null) {
+                  next = '${node['onError']}';
+                } else {
+                  next = node['next'] as String?;
+                }
+              } catch (e) {
+                ctx['__http_error'] = '$e';
+                next = '${node['onError'] ?? node['next'] ?? ''}';
+              }
+            }
+            break;
+          case 'confirm':
+            needsConfirm = true;
+            ctx['__confirm'] = true;
+            lastSummary = _interp('${node['text'] ?? '规则在等你确认'}', ctx);
+            next = null;
+            break;
+          case 'file':
+            final name = _interp('${node['name'] ?? 'zhiyi.txt'}', ctx)
+                .replaceAll('/', '_')
+                .replaceAll('..', '_');
+            final content = _interp('${node['content'] ?? ''}', ctx);
+            if (!dryRun) {
+              try {
+                final dir = await getApplicationDocumentsDirectory();
+                final f = File(p.join(dir.path, 'exports', name));
+                await f.parent.create(recursive: true);
+                await f.writeAsString(content);
+                ctx['file_path'] = f.path;
+              } catch (_) {}
+            }
             produced = true;
             next = node['next'] as String?;
             break;
@@ -206,12 +386,14 @@ class RuleEngine {
                   .trim();
               if (item.isEmpty || item.length > 80) return;
               if (item == '无' || item == '没有' || item == '暂无') return;
-              ZyDb.instance.insertTodo(
-                title: item,
-                due: DateTime.now()
-                    .add(const Duration(hours: 24))
-                    .millisecondsSinceEpoch,
-              );
+              if (!dryRun) {
+                ZyDb.instance.insertTodo(
+                  title: item,
+                  due: DateTime.now()
+                      .add(const Duration(hours: 24))
+                      .millisecondsSinceEpoch,
+                );
+              }
               count++;
             }
 
@@ -251,6 +433,11 @@ class RuleEngine {
             break;
           }
           case 'ai':
+            if (dryRun) {
+              ctx['${node['as'] ?? 'ai'}'] = '（试跑：未调用模型）';
+              next = node['next'] as String?;
+              break;
+            }
             final prompt = _interp('${node['prompt'] ?? ''}', ctx);
             final pid = ProviderService.firstId();
             if (pid == null) {
@@ -262,7 +449,7 @@ class RuleEngine {
                   providerId: pid,
                   prompt: prompt,
                   system: node['system'] as String?,
-                );
+                ).timeout(const Duration(seconds: 40));
                 ctx['${node['as'] ?? 'ai'}'] = out;
                 next = node['next'] as String?;
               } catch (e) {
@@ -279,23 +466,33 @@ class RuleEngine {
         }
 
         final dur = DateTime.now().millisecondsSinceEpoch - started;
-        raw.execute(
-          'INSERT INTO step_logs(id, run_id, node_id, node_type, input_json, '
-          'output_json, decision_json, status, started, duration_ms, error) '
-          'VALUES(?,?,?,?,?,?,?,?,?,?,?)',
-          [db.newId('step'), runId, nodeId, nodeType, jsonEncode(node),
-           null, null, 'ok', started, dur, null],
-        );
+        if (!dryRun) {
+          raw.execute(
+            'INSERT INTO step_logs(id, run_id, node_id, node_type, input_json, '
+            'output_json, decision_json, status, started, duration_ms, error) '
+            'VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+            [db.newId('step'), runId, nodeId, nodeType, jsonEncode(node),
+             null, null, 'ok', started, dur, null],
+          );
+        }
+        trace?.add({
+          'node': nodeId,
+          'type': nodeType,
+          'next': next ?? '',
+          'duration_ms': dur,
+          'status': 'ok',
+        });
         nodeId = next ?? '';
       }
-      _finishRun(raw, runId, 'ok', now, null);
+      if (!dryRun) _finishRun(raw, runId, 'ok', now, null);
     } catch (e) {
-      _finishRun(raw, runId, 'failed', now, '$e');
+      if (!dryRun) _finishRun(raw, runId, 'failed', now, '$e');
     }
     return RuleResult(
       produced: produced,
       summary: lastSummary ?? '',
       runId: runId,
+      needsConfirm: needsConfirm,
     );
   }
 
