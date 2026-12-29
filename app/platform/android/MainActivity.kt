@@ -42,6 +42,9 @@ class MainActivity : FlutterActivity() {
                     "notificationListener" to notifListenerEnabled(),
                     "overlay" to Settings.canDrawOverlays(this),
                     "notifications" to hasNotifPermission(),
+                    "nfc" to (NfcAdapter.getDefaultAdapter(this)?.isEnabled ?: false),
+                    "widget" to hasWidget(),
+                    "shareTarget" to hasShareTarget(),
                 ))
                 "hasNotificationPermission" -> result.success(hasNotifPermission())
                 "requestNotificationPermission" -> {
@@ -391,6 +394,27 @@ class MainActivity : FlutterActivity() {
                 .setContentIntent(pi)
             nm.notify((System.currentTimeMillis() % 100000).toInt(), builder.build())
         } catch (_: Exception) {
+        }
+    }
+
+    private fun hasWidget(): Boolean {
+        return try {
+            packageManager.getReceiverInfo(
+                ComponentName(this, ZyWidgetProvider::class.java), 0)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun hasShareTarget(): Boolean {
+        return try {
+            val intent = Intent(Intent.ACTION_SEND).apply { type = "text/plain" }
+            packageManager.queryIntentActivities(intent, 0).any {
+                it.activityInfo.packageName == packageName
+            }
+        } catch (_: Exception) {
+            false
         }
     }
 
