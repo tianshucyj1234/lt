@@ -6,7 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../core/ai/ai_draft.dart';
 import '../../core/canvas/canvas_service.dart';
 import '../../core/provider/provider_service.dart';
 import '../../core/theme/zc.dart';
@@ -709,6 +711,100 @@ class _CanvasPageState extends State<CanvasPage> {
             : '已导入 $n 张素材卡，并生成主题卡（本地关键词）')));
   }
 
+  Future<void> _aiNextStep() async {
+    if (_nodes.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('画布为空：先放入观点或让对话同步节点')));
+      return;
+    }
+    final selected = <String>{};
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => AlertDialog(
+          title: const Text('AI 下一步（生成提示词）'),
+          content: SizedBox(
+            width: double.maxFinite,
+            height: 380,
+            child: ListView(
+              children: _nodes
+                  .map((n) => CheckboxListTile(
+                        dense: true,
+                        value: selected.contains('${n['id']}'),
+                        title: Text('${n['title']}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 13)),
+                        subtitle: Text('${n['type']}',
+                            style: const TextStyle(
+                                fontSize: 11, color: Zc.text3)),
+                        onChanged: (v) {
+                          setSheet(() {
+                            if (v == true) {
+                              selected.add('${n['id']}');
+                            } else {
+                              selected.remove('${n['id']}');
+                            }
+                          });
+                        },
+                      ))
+                  .toList(),
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('取消')),
+            FilledButton(
+                onPressed: selected.isEmpty
+                    ? null
+                    : () => Navigator.pop(ctx, true),
+                child: const Text('生成提示词')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final chosen =
+        _nodes.where((n) => selected.contains('${n['id']}')).toList();
+    final material = chosen
+        .map((n) => '【${n['type']}】${n['title']}：${n['body'] ?? ''}')
+        .join('\n');
+    final localPrompt = chosen.length >= 2
+        ? '请融合以下 ${chosen.length} 个观点，找出共同点与分歧，保留关键差异，并给出下一步最重要的 3 个可执行行动：\n$material'
+        : '请继续深化以下观点，找出可以马上推进的下一步行动：\n$material';
+    var prompt = localPrompt;
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('正在生成提示词…')));
+    try {
+      var pid = ProviderService.firstId();
+      try {
+        final sp = await SharedPreferences.getInstance();
+        final saved = sp.getString('zy_ai_workbench_provider');
+        if (saved != null &&
+            ProviderService.list().any((p) => p.id == saved)) {
+          pid = saved;
+        }
+      } catch (_) {}
+      if (pid != null) {
+        final out = await ProviderService.chat(
+          providerId: pid,
+          prompt: '请基于以下画布内容，生成一段用户可以直接粘贴发送给 AI 的中文提示词。'
+              '如果内容里有多个观点，要明确要求 AI 融合它们并给出下一步行动；'
+              '只输出提示词本身，不要解释，不要 markdown 代码块。\n$material',
+          system: '你是知忆的画布协作助手，擅长把零散观点整理成下一步可执行的 AI 提示词。',
+        );
+        if (out.trim().isNotEmpty) prompt = out.trim();
+      }
+    } catch (_) {}
+    AiDraft.set(prompt);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('提示词已填入 AI 工作台输入框；确认后由你发送')));
+    Navigator.of(context).maybePop();
+  }
+
   Future<void> _merge() async {
     if (_nodes.length < 2) {
       ScaffoldMessenger.of(context)
@@ -1049,11 +1145,17 @@ class _CanvasPageState extends State<CanvasPage> {
             onPressed: _redoStack.isEmpty ? null : _redo,
             icon: const Icon(Icons.redo, size: 20, color: Zc.text2),
           ),
+          IconButton(
+            tooltip: 'AI 下一步（生成提示词）',
+            onPressed: _aiNextStep,
+            icon: const Icon(Icons.auto_awesome, size: 20, color: Zc.accent),
+          ),
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_horiz, color: Zc.text2),
             onSelected: (v) {
               if (v == 'import') _import();
               if (v == 'merge') _merge();
+              if (v == 'ai_next') _aiNextStep();
               if (v == 'layout') _autoLayout();
               if (v == 'group') _createGroup();
               if (v == 'groups') _manageGroups();
@@ -1063,6 +1165,7 @@ class _CanvasPageState extends State<CanvasPage> {
             itemBuilder: (ctx) => const [
               PopupMenuItem(value: 'import', child: Text('从记忆导入（素材 + 主题）')),
               PopupMenuItem(value: 'merge', child: Text('融合选中节点')),
+              PopupMenuItem(value: 'ai_next', child: Text('AI 下一步（生成提示词）')),
               PopupMenuItem(value: 'layout', child: Text('整理布局')),
               PopupMenuItem(value: 'group', child: Text('新建分组')),
               PopupMenuItem(value: 'groups', child: Text('管理分组')),
