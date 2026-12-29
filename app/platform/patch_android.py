@@ -4,7 +4,7 @@
 - 服务：通知监听、悬浮球
 - 分享接收：ACTION_SEND text/plain
 - 拷贝 Kotlin 源码（MainActivity / ZyNotificationListener / ZyFloatingService）
-- minSdk 23 / compileSdk 36
+- minSdk 24 / compileSdk 36
 """
 import glob
 import os
@@ -75,6 +75,20 @@ def patch_manifest():
             </intent-filter>
         </activity>'''),
             s, count=1, flags=re.S)
+    shizuku = '''
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:multiprocess="false"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+'''
+    if 'ShizukuProvider' not in s:
+        s = s.replace('</application>', shizuku + '    </application>', 1)
+    if 'moe.shizuku.privileged.api' not in s:
+        s = s.replace('<application>',
+            '<queries><package android:name="moe.shizuku.privileged.api"/></queries>\n    <application>', 1)
     open(path, 'w', encoding='utf-8').write(s)
     print('manifest patched')
 
@@ -85,12 +99,12 @@ def patch_gradle():
         if f.endswith('.kts'):
             # 逐行替换，避免误伤 flutter.compileSdkVersion / flutter.minSdkVersion
             s = re.sub(r'(?m)^(\s*)minSdk\s*=\s*.*$',
-                       r'\g<1>minSdk = 23', s)
+                       r'\g<1>minSdk = 24', s)
             s = re.sub(r'(?m)^(\s*)compileSdk\s*=\s*.*$',
                        r'\g<1>compileSdk = 36', s)
         else:
             s = re.sub(r'(?m)^(\s*)minSdkVersion\s+.*$',
-                       r'\g<1>minSdkVersion 23', s)
+                       r'\g<1>minSdkVersion 24', s)
             s = re.sub(r'(?m)^(\s*)compileSdkVersion\s+.*$',
                        r'\g<1>compileSdkVersion 36', s)
         open(f, 'w', encoding='utf-8').write(s)
