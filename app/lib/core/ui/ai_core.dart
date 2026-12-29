@@ -29,6 +29,14 @@ class _AiCoreState extends State<AiCore>
 
   @override
   Widget build(BuildContext context) {
+    final reduce = MediaQuery.of(context).disableAnimations;
+    if (reduce) {
+      return SizedBox(
+        width: widget.size,
+        height: widget.size,
+        child: CustomPaint(painter: _CorePainter(0, widget.busy)),
+      );
+    }
     return SizedBox(
       width: widget.size,
       height: widget.size,
