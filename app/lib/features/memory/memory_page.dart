@@ -2,8 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/db/zy_db.dart';
+import '../../core/memory/memory_service.dart';
 import '../../core/theme/zc.dart';
 import '../../widgets/zc_widgets.dart';
+import 'organize_page.dart';
+import 'retrieval_debug_page.dart';
+import 'trash_page.dart';
 
 class MemoryPage extends StatefulWidget {
   const MemoryPage({super.key});
@@ -40,6 +44,124 @@ class _MemoryPageState extends State<MemoryPage> {
     _load();
   }
 
+  Future<void> _editMemory(Map m) async {
+    final id = '${m['id']}';
+    final title = TextEditingController(text: '${m['title'] ?? ''}');
+    final body = TextEditingController(text: '${m['body'] ?? ''}');
+    final tags = MemoryOrganizeService.tags();
+    final projects = MemoryOrganizeService.projects();
+    final selTags = MemoryOrganizeService.memoryOrgIds(id, 'tag').toSet();
+    final selProjects = MemoryOrganizeService.memoryOrgIds(id, 'project').toSet();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => AlertDialog(
+          title: const Text('编辑记忆', style: TextStyle(fontSize: 15)),
+          content: SizedBox(
+            width: double.maxFinite,
+            height: 420,
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                      controller: title,
+                      decoration: const InputDecoration(hintText: '标题')),
+                  const SizedBox(height: 8),
+                  TextField(
+                      controller: body,
+                      maxLines: 4,
+                      decoration: const InputDecoration(hintText: '内容')),
+                  if (tags.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    const Text('标签',
+                        style: TextStyle(fontSize: 12, color: Zc.text2)),
+                    const SizedBox(height: 4),
+                    Wrap(spacing: 6, runSpacing: 6, children: [
+                      for (final t in tags)
+                        FilterChip(
+                          label: Text('${t['name']}',
+                              style: const TextStyle(fontSize: 11.5)),
+                          selected: selTags.contains('${t['id']}'),
+                          onSelected: (v) {
+                            setSheet(() {
+                              if (v) {
+                                selTags.add('${t['id']}');
+                              } else {
+                                selTags.remove('${t['id']}');
+                              }
+                            });
+                          },
+                        ),
+                    ]),
+                  ],
+                  if (projects.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    const Text('项目',
+                        style: TextStyle(fontSize: 12, color: Zc.text2)),
+                    const SizedBox(height: 4),
+                    Wrap(spacing: 6, runSpacing: 6, children: [
+                      for (final t in projects)
+                        FilterChip(
+                          label: Text('${t['name']}',
+                              style: const TextStyle(fontSize: 11.5)),
+                          selected: selProjects.contains('${t['id']}'),
+                          onSelected: (v) {
+                            setSheet(() {
+                              if (v) {
+                                selProjects.add('${t['id']}');
+                              } else {
+                                selProjects.remove('${t['id']}');
+                              }
+                            });
+                          },
+                        ),
+                    ]),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('取消')),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('保存')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    await MemoryOrganizeService.updateMemory(id,
+        title: title.text.trim(), body: body.text.trim());
+    await MemoryOrganizeService.setMemoryOrgs(id,
+        tagIds: selTags.toList(), projectIds: selProjects.toList());
+    _load();
+  }
+
+  Future<void> _deleteMemory(Map m) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('移到回收站'),
+        content: Text('把「${m['title'] ?? ''}」移到回收站？30 天内可恢复。'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('删除')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await MemoryOrganizeService.trashMemory('${m['id']}');
+    _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -47,6 +169,28 @@ class _MemoryPageState extends State<MemoryPage> {
       appBar: AppBar(
         title: const Text('记忆'),
         actions: [
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert, color: Zc.text2),
+            onSelected: (v) {
+              if (v == 'trash') {
+                Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const TrashPage()));
+              }
+              if (v == 'org') {
+                Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const OrganizePage()));
+              }
+              if (v == 'debug') {
+                Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const RetrievalDebugPage()));
+              }
+            },
+            itemBuilder: (ctx) => const [
+              PopupMenuItem(value: 'trash', child: Text('回收站')),
+              PopupMenuItem(value: 'org', child: Text('标签与项目')),
+              PopupMenuItem(value: 'debug', child: Text('检索调试')),
+            ],
+          ),
           IconButton(
             tooltip: '刷新',
             onPressed: _load,
@@ -118,6 +262,21 @@ class _MemoryPageState extends State<MemoryPage> {
                                             (m['ts'] as int?) ?? 0)),
                                     style: const TextStyle(
                                         fontSize: 11, color: Zc.text3)),
+                                PopupMenuButton<String>(
+                                  padding: EdgeInsets.zero,
+                                  icon: const Icon(Icons.more_horiz,
+                                      size: 18, color: Zc.text3),
+                                  onSelected: (v) {
+                                    if (v == 'edit') _editMemory(m);
+                                    if (v == 'delete') _deleteMemory(m);
+                                  },
+                                  itemBuilder: (ctx) => const [
+                                    PopupMenuItem(
+                                        value: 'edit', child: Text('编辑')),
+                                    PopupMenuItem(
+                                        value: 'delete', child: Text('删除')),
+                                  ],
+                                ),
                               ]),
                               const SizedBox(height: 10),
                               Text('${m['title'] ?? ''}',
