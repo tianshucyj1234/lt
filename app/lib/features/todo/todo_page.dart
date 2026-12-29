@@ -13,6 +13,7 @@ class TodoPage extends StatefulWidget {
 }
 
 class _TodoPageState extends State<TodoPage> {
+  static const _categories = ['', '工作', '生活', '学习', '其他'];
   List<Map<String, Object?>> _items = const [];
 
   @override
@@ -27,26 +28,103 @@ class _TodoPageState extends State<TodoPage> {
     setState(() => _items = l);
   }
 
+  Future<void> _edit([Map<String, Object?>? t]) async {
+    final title = TextEditingController(text: '${t?['title'] ?? ''}');
+    final note = TextEditingController(text: '${t?['note'] ?? ''}');
+    String category = '${t?['category'] ?? ''}';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheet) => AlertDialog(
+          title: Text(t == null ? '新建待办' : '编辑待办',
+              style: const TextStyle(fontSize: 15)),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                    controller: title,
+                    autofocus: true,
+                    decoration: const InputDecoration(hintText: '要做什么')),
+                const SizedBox(height: 8),
+                TextField(
+                    controller: note,
+                    maxLines: 2,
+                    decoration: const InputDecoration(hintText: '备注（可选）')),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  value: category,
+                  items: _categories
+                      .map((c) => DropdownMenuItem(
+                          value: c,
+                          child: Text(c.isEmpty ? '未分类' : c,
+                              style: const TextStyle(fontSize: 13))))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setSheet(() => category = v);
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('取消')),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('保存')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || title.text.trim().isEmpty) return;
+    if (t == null) {
+      ZyDb.instance.insertTodo(
+        title: title.text.trim(),
+        due: DateTime.now().add(const Duration(hours: 24)).millisecondsSinceEpoch,
+        note: note.text.trim(),
+        category: category.isEmpty ? null : category,
+      );
+    } else {
+      ZyDb.instance.updateTodo('${t['id']}',
+          title: title.text.trim(),
+          note: note.text.trim(),
+          category: category.isEmpty ? null : category);
+    }
+    _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.transparent,
-      appBar: AppBar(title: const Text('待办')),
+      appBar: AppBar(
+        title: const Text('待办'),
+        actions: [
+          IconButton(
+            tooltip: '新建待办',
+            onPressed: _edit,
+            icon: const Icon(Icons.add, size: 22, color: Zc.text),
+          ),
+        ],
+      ),
       body: _items.isEmpty
           ? const ZcEmptyState(
               icon: Icons.checklist_outlined,
               title: '还没有待办',
-              hint: '规则命中后会在这里生成待办\n（例如「跟进快递」）',
+              hint: '点右上角 + 新建，或等规则命中后自动生成\n例如「跟进快递」',
             )
           : ListView(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 100),
               children: [
-                const Text('规则与 AI 生成的待办，可勾选完成',
+                const Text('点待办可编辑；勾选表示完成',
                     style: TextStyle(fontSize: 12, color: Zc.text2)),
                 const SizedBox(height: 14),
                 ..._items.map((t) {
                   final done = t['done'] == 1;
                   final due = t['due'] as int?;
+                  final cat = '${t['category'] ?? ''}';
                   return ZcCard(
                     margin: const EdgeInsets.only(bottom: 10),
                     padding: const EdgeInsets.symmetric(
@@ -62,27 +140,50 @@ class _TodoPageState extends State<TodoPage> {
                           },
                         ),
                         Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('${t['title'] ?? ''}',
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    color: done ? Zc.text3 : Zc.text,
-                                    decoration: done
-                                        ? TextDecoration.lineThrough
-                                        : null,
-                                  )),
-                              if (due != null)
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 3),
-                                  child: Text(
-                                    '截止 ${DateFormat('MM-dd HH:mm').format(DateTime.fromMillisecondsSinceEpoch(due))}',
-                                    style: const TextStyle(
-                                        fontSize: 11, color: Zc.text3),
-                                  ),
-                                ),
-                            ],
+                          child: InkWell(
+                            onTap: () => _edit(t),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(children: [
+                                    if (cat.isNotEmpty) ...[
+                                      ZcPill(cat, color: Zc.accent2),
+                                      const SizedBox(width: 6),
+                                    ],
+                                    Expanded(
+                                      child: Text('${t['title'] ?? ''}',
+                                          style: TextStyle(
+                                            fontSize: 14,
+                                            color: done ? Zc.text3 : Zc.text,
+                                            decoration: done
+                                                ? TextDecoration.lineThrough
+                                                : null,
+                                          )),
+                                    ),
+                                  ]),
+                                  if ('${t['note'] ?? ''}'.isNotEmpty)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 4),
+                                      child: Text('${t['note']}',
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                              fontSize: 11, color: Zc.text2)),
+                                    ),
+                                  if (due != null)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 3),
+                                      child: Text(
+                                        '截止 ${DateFormat('MM-dd HH:mm').format(DateTime.fromMillisecondsSinceEpoch(due))}',
+                                        style: const TextStyle(
+                                            fontSize: 11, color: Zc.text3),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                         IconButton(
