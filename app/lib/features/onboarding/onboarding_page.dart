@@ -123,7 +123,7 @@ class _OnboardingPageState extends State<OnboardingPage> {
                       _page(
                         icon: Icons.dashboard_customize_outlined,
                         title: '画布思考 · 数据留在本机',
-                        subtitle: '把主题、观点、素材拖到画布上融合、关联\n默认本地，Key 经 Keystore 加密，云端由你决定',
+                        subtitle: '把主题、观点、素材拖到画布上融合、关联\n默认本地，Key 经 Keystore 加密，云端由你决定\n\n知人情冷暖，忆大爱无疆',
                       ),
                     ],
                   ),
