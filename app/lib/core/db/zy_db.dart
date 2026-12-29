@@ -593,7 +593,7 @@ LIMIT 200
     if (db == null) return const [];
     try {
       return db
-          .select('SELECT plugin_key, name, version, type, enabled '
+          .select('SELECT plugin_key, name, version, type, enabled, permissions_json '
               'FROM plugins ORDER BY install_ts DESC')
           .map((r) => Map<String, Object?>.from(r))
           .toList();
