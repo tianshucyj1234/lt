@@ -28,7 +28,13 @@ class _WorkflowCanvasPageState extends State<WorkflowCanvasPage> {
   double _w = 900;
   double _h = 600;
   String? _lastSavedDag;
-  final TransformationController _tc = TransformationController();
+  double _scale = 1.0;
+  Offset _offset = Offset.zero;
+  Size _viewSize = Size.zero;
+  String? _dragId;
+  Offset? _scaleStartFocal;
+  Offset? _scaleStartOffset;
+  double _scaleStartScale = 1.0;
 
   static const nodeTypes = [
     'extract', 'condition', 'memory', 'summary', 'todo', 'ai',
@@ -42,18 +48,34 @@ class _WorkflowCanvasPageState extends State<WorkflowCanvasPage> {
     _load();
   }
 
-  @override
-  void dispose() {
-    _tc.dispose();
-    super.dispose();
-  }
-
   void _zoom(double factor) {
-    _tc.value = _tc.value.clone()..scale(factor);
+    final center = Offset(_viewSize.width / 2, _viewSize.height / 2);
+    final contentPoint = (center - _offset) / _scale;
+    final ns = (_scale * factor).clamp(0.4, 2.0).toDouble();
+    setState(() {
+      _scale = ns;
+      _offset = center - contentPoint * ns;
+    });
   }
 
   void _resetView() {
-    _tc.value = Matrix4.identity();
+    setState(() {
+      _scale = 1.0;
+      _offset = Offset.zero;
+    });
+  }
+
+  String? _nodeAt(Offset canvas, double scale) {
+    for (final e in _pos.entries) {
+      final p = e.value;
+      if (canvas.dx >= p.dx &&
+          canvas.dx <= p.dx + 166 &&
+          canvas.dy >= p.dy &&
+          canvas.dy <= p.dy + 64) {
+        return e.key;
+      }
+    }
+    return null;
   }
 
   void _autoLayout() {
@@ -782,49 +804,106 @@ class _WorkflowCanvasPageState extends State<WorkflowCanvasPage> {
                   child: Stack(
                     children: [
                       Positioned.fill(
-                        child: InteractiveViewer(
-                          transformationController: _tc,
-                          constrained: false,
-                          minScale: 0.4,
-                          maxScale: 2.0,
-                          boundaryMargin: const EdgeInsets.all(240),
-                          child: SizedBox(
-                            width: _w,
-                            height: _h,
-                            child: Stack(
-                              children: [
-                                Positioned.fill(
-                                  child: IgnorePointer(
-                                    child: CustomPaint(painter: _WfGridPainter()),
-                                  ),
-                                ),
-                                Positioned.fill(
-                                  child: CustomPaint(
-                                    painter: _EdgePainter(_nodes, _pos),
-                                  ),
-                                ),
-                                for (final id in _nodes.keys)
-                                  if (_pos[id] != null)
-                                    Positioned(
-                                      left: _pos[id]!.dx,
-                                      top: _pos[id]!.dy,
-                                      child: GestureDetector(
-                                        onTap: () =>
-                                            _showNode(_nodes[id] as Map),
-                                        onPanUpdate: (d) {
-                                          setState(() {
-                                            _pos[id] = _pos[id]! + d.delta;
-                                          });
-                                        },
-                                        onPanEnd: (_) => _savePositions(),
-                                        child: _nodeCard(
-                                            id, _nodes[id] as Map),
+                        child: LayoutBuilder(builder: (context, c) {
+                          _viewSize = Size(c.maxWidth, c.maxHeight);
+                          return GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTapUp: (d) {
+                              final id = _nodeAt(
+                                  (d.localPosition - _offset) / _scale, _scale);
+                              if (id != null) {
+                                _showNode(_nodes[id] as Map);
+                              }
+                            },
+                            onScaleStart: (d) {
+                              _scaleStartFocal = d.localFocalPoint;
+                              _scaleStartOffset = _offset;
+                              _scaleStartScale = _scale;
+                              if (d.pointerCount == 1) {
+                                final id = _nodeAt(
+                                    (d.localFocalPoint - _offset) / _scale,
+                                    _scale);
+                                if (id != null) _dragId = id;
+                              }
+                            },
+                            onScaleUpdate: (d) {
+                              if (_dragId != null && d.pointerCount <= 1) {
+                                final p = _pos[_dragId!];
+                                if (p != null) {
+                                  setState(() {
+                                    _pos[_dragId!] = p +
+                                        d.focalPointDelta / _scale;
+                                  });
+                                }
+                                return;
+                              }
+                              final startFocal =
+                                  _scaleStartFocal ?? d.localFocalPoint;
+                              final startOffset = _scaleStartOffset ?? _offset;
+                              final startScale = _scaleStartScale;
+                              final ns = (startScale * d.scale)
+                                  .clamp(0.4, 2.0)
+                                  .toDouble();
+                              final contentPoint =
+                                  (startFocal - startOffset) / startScale;
+                              setState(() {
+                                _scale = ns;
+                                _offset =
+                                    d.localFocalPoint - contentPoint * ns;
+                              });
+                            },
+                            onScaleEnd: (d) {
+                              if (_dragId != null) {
+                                _dragId = null;
+                                _savePositions();
+                              }
+                              _scaleStartFocal = null;
+                              _scaleStartOffset = null;
+                            },
+                            child: ClipRect(
+                              child: Stack(
+                                children: [
+                                  Positioned(
+                                    left: _offset.dx,
+                                    top: _offset.dy,
+                                    child: Transform.scale(
+                                      scale: _scale,
+                                      alignment: Alignment.topLeft,
+                                      child: SizedBox(
+                                        width: _w,
+                                        height: _h,
+                                        child: Stack(
+                                          children: [
+                                            Positioned.fill(
+                                              child: IgnorePointer(
+                                                child: CustomPaint(
+                                                    painter: _WfGridPainter()),
+                                              ),
+                                            ),
+                                            Positioned.fill(
+                                              child: CustomPaint(
+                                                painter: _EdgePainter(
+                                                    _nodes, _pos),
+                                              ),
+                                            ),
+                                            for (final id in _nodes.keys)
+                                              if (_pos[id] != null)
+                                                Positioned(
+                                                  left: _pos[id]!.dx,
+                                                  top: _pos[id]!.dy,
+                                                  child: _nodeCard(
+                                                      id, _nodes[id] as Map),
+                                                ),
+                                          ],
+                                        ),
                                       ),
                                     ),
-                              ],
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                        ),
+                          );
+                        }),
                       ),
                       Positioned(
                         right: 12,
