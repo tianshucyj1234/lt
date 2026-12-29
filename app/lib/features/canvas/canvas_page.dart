@@ -489,9 +489,9 @@ class _CanvasPageState extends State<CanvasPage> {
               IconButton(
                 tooltip: '关闭',
                 onPressed: () => Navigator.pop(ctx),
-                icon: const Icon(Icons.close, size: 18, color: Zc.text3),
+                icon: const Icon(Icons.close, size: 19, color: Zc.text2),
                 visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                constraints: const BoxConstraints.tightFor(width: 40, height: 40),
                 padding: EdgeInsets.zero,
               ),
             ]),
@@ -912,7 +912,7 @@ class _CanvasPageState extends State<CanvasPage> {
               spreadRadius: -4,
               offset: const Offset(0, 4)),
           BoxShadow(
-              color: Colors.black.withOpacity(0.34),
+              color: const Color(0xFF37525A).withOpacity(0.18),
               blurRadius: 16,
               offset: const Offset(0, 8)),
         ],
