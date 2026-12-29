@@ -66,7 +66,10 @@ class _MePageState extends State<MePage> {
       ),
       child: ClipOval(
         child: has
-            ? Image.file(File(path!), fit: BoxFit.cover)
+            ? Image.file(File(path!),
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) =>
+                    Image.asset('assets/app_icon.png', fit: BoxFit.cover))
             : Image.asset('assets/app_icon.png', fit: BoxFit.cover),
       ),
     );
