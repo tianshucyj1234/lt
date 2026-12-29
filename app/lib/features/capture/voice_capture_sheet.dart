@@ -104,19 +104,21 @@ class _VoiceSheetState extends State<_VoiceSheet> {
           const SizedBox(height: 14),
           Container(
             width: double.infinity,
-            constraints: const BoxConstraints(minHeight: 90),
+            constraints: const BoxConstraints(minHeight: 90, maxHeight: 220),
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: Zc.inputFill,
               borderRadius: BorderRadius.circular(Zc.radiusBtn),
               border: Border.all(color: Zc.line),
             ),
-            child: Text(
-              _text.isEmpty ? '（识别结果会出现在这里）' : _text,
-              style: TextStyle(
-                  fontSize: 14,
-                  height: 1.6,
-                  color: _text.isEmpty ? Zc.text3 : Zc.text),
+            child: SingleChildScrollView(
+              child: Text(
+                _text.isEmpty ? '（识别结果会出现在这里）' : _text,
+                style: TextStyle(
+                    fontSize: 14,
+                    height: 1.6,
+                    color: _text.isEmpty ? Zc.text3 : Zc.text),
+              ),
             ),
           ),
           const SizedBox(height: 14),
