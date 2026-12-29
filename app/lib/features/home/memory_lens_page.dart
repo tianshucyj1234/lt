@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/db/zy_db.dart';
+import '../../core/settings/app_settings.dart';
 import '../../core/theme/zc.dart';
+import '../../core/ui/exit_app.dart';
 import '../../core/ui/holo_panel.dart';
 import '../../widgets/zc_widgets.dart';
 import '../event/event_detail_page.dart';
@@ -65,7 +67,7 @@ class _MemoryLensPageState extends State<MemoryLensPage> {
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => SafeArea(
+      builder: (ctx) => ZySheetClose(child: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: HoloPanel(
@@ -96,7 +98,7 @@ class _MemoryLensPageState extends State<MemoryLensPage> {
             ),
           ),
         ),
-      ),
+      )),
     );
   }
 
@@ -114,7 +116,7 @@ class _MemoryLensPageState extends State<MemoryLensPage> {
                       : Icons.favorite_border,
                   title: widget.mode == 'today' ? '今天还没有记忆' : '还没有温暖瞬间',
                   hint: widget.mode == 'today'
-                      ? '在首页输入一句话，知忆会替你记住'
+                      ? '在首页输入一句话，${AppSettings.instance.homeName}会替你记住'
                       : '日常对话、速记和规则产生的片段会出现在这里',
                 )
               : ListView(
