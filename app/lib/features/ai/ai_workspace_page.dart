@@ -29,6 +29,7 @@ class _AiWorkspacePageState extends State<AiWorkspacePage>
   late final AnimationController _enter = AnimationController(
       vsync: this, duration: const Duration(milliseconds: 1600))
     ..forward();
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   List<String> _sessions = const [];
   List<Map<String, Object?>> _trajectory = const [];
 
@@ -123,9 +124,9 @@ class _AiWorkspacePageState extends State<AiWorkspacePage>
           const SizedBox(height: 8),
           Expanded(
             child: _sessions.isEmpty
-                ? const Align(
+                ? Align(
                     alignment: Alignment.topLeft,
-                    child: Text('还没有会话。说点什么，知忆会记住。',
+                    child: Text('还没有会话。说点什么，${AppSettings.instance.homeName}会记住。',
                         style: TextStyle(
                             fontSize: 11.5, height: 1.6, color: Zc.text3)),
                   )
@@ -267,6 +268,87 @@ class _AiWorkspacePageState extends State<AiWorkspacePage>
     );
   }
 
+  Widget _sideRail({
+    required bool left,
+    required IconData icon,
+    required String label,
+    required int count,
+    required Color color,
+  }) {
+    return Semantics(
+      button: true,
+      label: left ? '打开会话抽屉' : '打开记忆轨迹抽屉',
+      child: Tooltip(
+        message: left ? '会话 · 点击展开' : '轨迹 · 点击展开',
+        child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          if (left) {
+            _scaffoldKey.currentState?.openDrawer();
+          } else {
+            _scaffoldKey.currentState?.openEndDrawer();
+          }
+        },
+        child: HoloPanel(
+          blur: true,
+          radius: 18,
+          padding: const EdgeInsets.fromLTRB(2, 10, 2, 8),
+          child: Column(
+            children: [
+              Icon(icon, size: 17, color: color),
+              const SizedBox(height: 8),
+              for (final ch in label.split(''))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
+                  child: Text(ch,
+                      style: TextStyle(
+                          fontSize: 10.5,
+                          height: 1.1,
+                          color: color,
+                          fontWeight: FontWeight.w500)),
+                ),
+              const Spacer(),
+              Container(
+                width: 20,
+                height: 20,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: color.withOpacity(0.10),
+                  border: Border.all(color: color.withOpacity(0.25)),
+                ),
+                child: Text('$count',
+                    style: TextStyle(
+                        fontSize: 9, color: color, fontWeight: FontWeight.w600)),
+              ),
+            ],
+          ),
+        ),
+      ),
+      ),
+    );
+  }
+
+  Widget _sideRails({required bool left, required double width, required double t}) {
+    final v = _seg(t, left ? 0.06 : 0.34, left ? 0.52 : 0.88);
+    return SizedBox(
+      width: width,
+      child: Opacity(
+        opacity: v,
+        child: Transform.translate(
+          offset: Offset(left ? -18 * (1 - v) : 18 * (1 - v), 0),
+          child: _sideRail(
+            left: left,
+            icon: left ? Icons.forum_outlined : Icons.account_tree_outlined,
+            label: left ? '会话' : '轨迹',
+            count: left ? _sessions.length : _trajectory.length,
+            color: left ? Zc.accent : Zc.accent2,
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _centerPanel({required bool compact}) {
     return HoloPanel(
       blur: true,
@@ -283,14 +365,26 @@ class _AiWorkspacePageState extends State<AiWorkspacePage>
     final centerV = _seg(t, 0.10, 0.66);
     final rightV = _seg(t, 0.34, 0.88);
     if (!wide) {
+      final railW = c.maxWidth < 380 ? 38.0 : 46.0;
       return Padding(
-        padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
-        child: Opacity(
-          opacity: 0.45 + 0.55 * centerV,
-          child: Transform.scale(
-            scale: 0.97 + 0.03 * centerV,
-            child: _centerPanel(compact: c.maxWidth < 620),
-          ),
+        padding: const EdgeInsets.fromLTRB(6, 6, 6, 10),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _sideRails(left: true, width: railW, t: t),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Opacity(
+                opacity: 0.45 + 0.55 * centerV,
+                child: Transform.scale(
+                  scale: 0.97 + 0.03 * centerV,
+                  child: _centerPanel(compact: true),
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            _sideRails(left: false, width: railW, t: t),
+          ],
         ),
       );
     }
@@ -341,28 +435,11 @@ class _AiWorkspacePageState extends State<AiWorkspacePage>
   Widget build(BuildContext context) {
     final wide = (MediaQuery.maybeOf(context)?.size.width ?? 1200) >= 900;
     return Scaffold(
+      key: _scaffoldKey,
       backgroundColor: Colors.transparent,
       appBar: AppBar(
-        title: const Text('AI 工作台'),
-        actions: [
-          if (!wide)
-            Builder(
-              builder: (ctx) => IconButton(
-                tooltip: '会话',
-                onPressed: () => Scaffold.of(ctx).openDrawer(),
-                icon: const Icon(Icons.forum_outlined, size: 20),
-              ),
-            ),
-          if (!wide)
-            Builder(
-              builder: (ctx) => IconButton(
-                tooltip: '记忆轨迹',
-                onPressed: () => Scaffold.of(ctx).openEndDrawer(),
-                icon: const Icon(Icons.account_tree_outlined, size: 20),
-              ),
-            ),
-          const SizedBox(width: 4),
-        ],
+        title: Text('${AppSettings.instance.homeName} · 工作台',
+            maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
       drawer: wide
           ? null
@@ -372,7 +449,22 @@ class _AiWorkspacePageState extends State<AiWorkspacePage>
               child: SafeArea(
                 child: Padding(
                   padding: const EdgeInsets.all(12),
-                  child: _sessionPanel(),
+                  child: Column(
+                    children: [
+                      Builder(
+                        builder: (dctx) => Align(
+                          alignment: Alignment.centerRight,
+                          child: IconButton(
+                            tooltip: '关闭会话',
+                            icon: const Icon(Icons.close,
+                                size: 20, color: Zc.text2),
+                            onPressed: () => Navigator.of(dctx).pop(),
+                          ),
+                        ),
+                      ),
+                      Expanded(child: _sessionPanel()),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -384,7 +476,22 @@ class _AiWorkspacePageState extends State<AiWorkspacePage>
               child: SafeArea(
                 child: Padding(
                   padding: const EdgeInsets.all(12),
-                  child: _trajectoryPanel(),
+                  child: Column(
+                    children: [
+                      Builder(
+                        builder: (dctx) => Align(
+                          alignment: Alignment.centerRight,
+                          child: IconButton(
+                            tooltip: '关闭轨迹',
+                            icon: const Icon(Icons.close,
+                                size: 20, color: Zc.text2),
+                            onPressed: () => Navigator.of(dctx).pop(),
+                          ),
+                        ),
+                      ),
+                      Expanded(child: _trajectoryPanel()),
+                    ],
+                  ),
                 ),
               ),
             ),
