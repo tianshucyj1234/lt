@@ -27,6 +27,7 @@ class _WorkflowCanvasPageState extends State<WorkflowCanvasPage> {
   final Map<String, Offset> _pos = {};
   double _w = 900;
   double _h = 600;
+  String? _lastSavedDag;
 
   static const nodeTypes = [
     'extract', 'condition', 'memory', 'summary', 'todo', 'ai',
