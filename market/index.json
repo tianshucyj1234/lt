@@ -1,0 +1,6 @@
+{
+  "index_version": 1,
+  "updated": "2026-12-29",
+  "note": "知忆插件市场静态索引。plugins 为空时市场页显示「市场里还没有插件」，不会伪造数据；发布插件时按 MarketService 的字段加入即可。",
+  "plugins": []
+}
