@@ -21,6 +21,8 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
     '通义千问': ['https://dashscope.aliyuncs.com/compatible-mode/v1', 'qwen-plus'],
     'Kimi': ['https://api.moonshot.cn/v1', 'moonshot-v1-8k'],
     'Ollama（本机/局域网）': ['http://127.0.0.1:11434/v1', 'llama3.1'],
+    'Anthropic': ['https://api.anthropic.com/v1', 'claude-3-5-sonnet-latest'],
+    'Gemini': ['https://generativelanguage.googleapis.com/v1beta', 'gemini-2.0-flash'],
   };
 
   @override
@@ -116,6 +118,9 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
         baseUrl: base.text.trim(),
         model: model.text.trim(),
         apiKey: key.text.trim(),
+        adapter: preset == 'Anthropic'
+            ? 'anthropic'
+            : (preset == 'Gemini' ? 'gemini' : 'openai'),
       );
       _load();
       if (!mounted) return;
