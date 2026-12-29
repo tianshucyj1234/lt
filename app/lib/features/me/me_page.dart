@@ -5,14 +5,18 @@ import '../../core/theme/zc.dart';
 import '../../widgets/zc_widgets.dart';
 import '../canvas/boards_page.dart';
 import '../chat/chat_page.dart';
+import '../settings/about_page.dart';
 import '../settings/model_settings_page.dart';
 import '../settings/permissions_page.dart';
 import '../backup/backup_page.dart';
 import '../repo/repos_page.dart';
 import '../onboarding/onboarding_page.dart';
+import '../flashcards/flashcard_page.dart';
+import '../import/import_page.dart';
 import '../report/report_page.dart';
 import '../settings/privacy_page.dart';
 import '../sources/sources_page.dart';
+import '../timemachine/time_machine_page.dart';
 import '../todo/todo_page.dart';
 
 class MePage extends StatefulWidget {
@@ -237,9 +241,62 @@ class _MePageState extends State<MePage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                const ZcSectionTitle('更多工具'),
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.style_outlined, color: Zc.accent),
+                  title: const Text('闪卡复习', style: TextStyle(fontSize: 14)),
+                  subtitle: const Text('记忆变卡片，间隔重复',
+                      style: TextStyle(fontSize: 11, color: Zc.text2)),
+                  trailing: const Icon(Icons.chevron_right, color: Zc.text3),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const FlashcardPage())),
+                ),
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.history_toggle_off, color: Zc.warn),
+                  title: const Text('时间机器', style: TextStyle(fontSize: 14)),
+                  subtitle: const Text('按备份快照多步回滚',
+                      style: TextStyle(fontSize: 11, color: Zc.text2)),
+                  trailing: const Icon(Icons.chevron_right, color: Zc.text3),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const TimeMachinePage())),
+                ),
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.file_open_outlined, color: Zc.accent2),
+                  title: const Text('导入向导', style: TextStyle(fontSize: 14)),
+                  subtitle: const Text('Obsidian / Notion Markdown',
+                      style: TextStyle(fontSize: 11, color: Zc.text2)),
+                  trailing: const Icon(Icons.chevron_right, color: Zc.text3),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const ImportPage())),
+                ),
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.info_outline, color: Zc.text2),
+                  title: const Text('关于与更新', style: TextStyle(fontSize: 14)),
+                  subtitle: const Text('版本、隐私说明、检查更新',
+                      style: TextStyle(fontSize: 11, color: Zc.text2)),
+                  trailing: const Icon(Icons.chevron_right, color: Zc.text3),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const AboutPage())),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          ZcCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 const ZcSectionTitle('即将接入'),
                 const Text(
-                  '画布节点编辑与连线、SAF 外置存储、云同步、命令面板、时间机器、Digest。',
+                  '画布小地图/拖拽连线已接入；仍待：后台 WorkManager 定时、折叠屏/低端机真机测试、错误集锦更新。',
                   style: TextStyle(fontSize: 12, height: 1.7, color: Zc.text2),
                 ),
               ],
