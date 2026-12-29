@@ -60,6 +60,13 @@ class _AboutPageState extends State<AboutPage> {
                 SizedBox(height: 10),
                 Text('手机上的「第二大脑 + 自动化中枢」：本地优先、可溯源、数据默认留在本机。',
                     style: TextStyle(fontSize: 12.5, height: 1.7, color: Zc.text2)),
+                SizedBox(height: 10),
+                Text('知人情冷暖，忆大爱无疆',
+                    style: TextStyle(
+                        fontSize: 14,
+                        letterSpacing: 2,
+                        color: Zc.accent,
+                        fontWeight: FontWeight.w500)),
               ],
             ),
           ),
