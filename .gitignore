@@ -1,0 +1,20 @@
+# Flutter / Dart
+.dart_tool/
+.packages
+.pub-cache/
+build/
+*.iml
+.idea/
+.vscode/
+android/.gradle/
+android/local.properties
+android/app/release-keystore.jks
+key.properties
+
+# 构建产物
+*.apk
+*.aab
+*.zip
+
+# 系统
+.DS_Store
