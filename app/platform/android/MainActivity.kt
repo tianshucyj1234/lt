@@ -1,0 +1,235 @@
+package top.zhiyicy.zhiyi
+
+import android.content.ClipboardManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.DocumentsContract
+import android.provider.Settings
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import org.json.JSONArray
+
+class MainActivity : FlutterActivity() {
+    private val CHANNEL = "top.zhiyicy.zhiyi/native"
+    private var channel: MethodChannel? = null
+    private var folderResult: MethodChannel.Result? = null
+    private var fileResult: MethodChannel.Result? = null
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
+        channel?.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "status" -> result.success(mapOf(
+                    "notificationListener" to notifListenerEnabled(),
+                    "overlay" to Settings.canDrawOverlays(this),
+                ))
+                "openNotificationListener" -> {
+                    startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                    result.success(true)
+                }
+                "openOverlay" -> {
+                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:$packageName")))
+                    result.success(true)
+                }
+                "pendingShares" -> result.success(pendingStrings("zy_shares"))
+                "clearPendingShares" -> {
+                    getSharedPreferences("zy_pending", MODE_PRIVATE).edit()
+                        .putString("zy_shares", "[]").apply()
+                    result.success(true)
+                }
+                "pendingNotifications" -> result.success(pendingMaps("zy_notifs"))
+                "clearPendingNotifications" -> {
+                    getSharedPreferences("zy_pending", MODE_PRIVATE).edit()
+                        .putString("zy_notifs", "[]").apply()
+                    result.success(true)
+                }
+                "startFloating" -> {
+                    if (!Settings.canDrawOverlays(this)) {
+                        result.success(false)
+                    } else {
+                        startService(Intent(this, ZyFloatingService::class.java))
+                        result.success(true)
+                    }
+                }
+                "stopFloating" -> {
+                    stopService(Intent(this, ZyFloatingService::class.java))
+                    result.success(true)
+                }
+                "pickFolder" -> {
+                    folderResult?.success(null)
+                    folderResult = result
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                    intent.addFlags(
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                            Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                            Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                    )
+                    startActivityForResult(intent, 7001)
+                }
+                "getSafFolder" -> result.success(safInfo())
+                "clearSafFolder" -> {
+                    getSharedPreferences("zy_saf", MODE_PRIVATE).edit().clear().apply()
+                    result.success(true)
+                }
+                "pickTextFile" -> {
+                    fileResult?.success(null)
+                    fileResult = result
+                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    intent.addCategory(Intent.CATEGORY_OPENABLE)
+                    intent.type = "application/json"
+                    intent.putExtra(
+                        Intent.EXTRA_MIME_TYPES,
+                        arrayOf("application/json", "text/plain", "application/octet-stream")
+                    )
+                    startActivityForResult(intent, 7002)
+                }
+                "writeTextToSaf" -> {
+                    val name = call.argument<String>("name") ?: "zhiyi-backup.json"
+                    val content = call.argument<String>("content") ?: ""
+                    result.success(writeSaf(name, content))
+                }
+                else -> result.notImplemented()
+            }
+        }
+        handleShare(intent)
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        handleShare(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleShare(intent)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 7002) {
+            val fr = fileResult
+            fileResult = null
+            if (resultCode == android.app.Activity.RESULT_OK && data?.data != null) {
+                val uri = data.data!!
+                val name = uri.lastPathSegment ?: "backup.json"
+                val content = try {
+                    contentResolver.openInputStream(uri)?.bufferedReader()?.use {
+                        it.readText()
+                    } ?: ""
+                } catch (_: Exception) {
+                    ""
+                }
+                fr?.success(mapOf("name" to name, "content" to content))
+            } else {
+                fr?.success(null)
+            }
+        }
+        if (requestCode == 7001) {
+            val r = folderResult
+            folderResult = null
+            if (resultCode == android.app.Activity.RESULT_OK && data?.data != null) {
+                val uri = data.data!!
+                try {
+                    contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                            Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    )
+                } catch (_: Exception) {
+                }
+                val name = uri.lastPathSegment ?: uri.toString()
+                getSharedPreferences("zy_saf", MODE_PRIVATE).edit()
+                    .putString("uri", uri.toString())
+                    .putString("name", name)
+                    .apply()
+                r?.success(mapOf("uri" to uri.toString(), "name" to name))
+            } else {
+                r?.success(null)
+            }
+        }
+    }
+
+    private fun safInfo(): Map<String, String>? {
+        val sp = getSharedPreferences("zy_saf", MODE_PRIVATE)
+        val uri = sp.getString("uri", null) ?: return null
+        return mapOf("uri" to uri, "name" to (sp.getString("name", "") ?: ""))
+    }
+
+    private fun writeSaf(name: String, content: String): String? {
+        val sp = getSharedPreferences("zy_saf", MODE_PRIVATE)
+        val uriStr = sp.getString("uri", null) ?: return null
+        return try {
+            val treeUri = Uri.parse(uriStr)
+            val parentId = DocumentsContract.getTreeDocumentId(treeUri)
+            val parentDoc = DocumentsContract.buildDocumentUriUsingTree(treeUri, parentId)
+            val docUri = DocumentsContract.createDocument(
+                contentResolver, parentDoc, "application/json", name) ?: return null
+            contentResolver.openOutputStream(docUri)?.use {
+                it.write(content.toByteArray(Charsets.UTF_8))
+            }
+            docUri.toString()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun handleShare(intent: Intent?) {
+        if (intent == null) return
+        if (intent.action != Intent.ACTION_SEND) return
+        val type = intent.type ?: ""
+        if (!type.startsWith("text/")) return
+        val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() ?: return
+        if (text.isBlank()) return
+        addPending("zy_shares", text)
+        try {
+            channel?.invokeMethod("shareIncoming", text)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun notifListenerEnabled(): Boolean {
+        val flat = Settings.Secure.getString(contentResolver,
+            "enabled_notification_listeners") ?: return false
+        val cn = ComponentName(this, ZyNotificationListener::class.java)
+        return flat.contains(cn.flattenToString()) ||
+            flat.contains(packageName + "/" + ZyNotificationListener::class.java.name)
+    }
+
+    private fun addPending(key: String, text: String) {
+        val sp = getSharedPreferences("zy_pending", MODE_PRIVATE)
+        val arr = JSONArray(sp.getString(key, "[]"))
+        arr.put(text)
+        while (arr.length() > 50) arr.remove(0)
+        sp.edit().putString(key, arr.toString()).apply()
+    }
+
+    private fun pendingStrings(key: String): List<String> {
+        val sp = getSharedPreferences("zy_pending", MODE_PRIVATE)
+        val arr = JSONArray(sp.getString(key, "[]"))
+        val out = ArrayList<String>()
+        for (i in 0 until arr.length()) out.add(arr.optString(i))
+        return out
+    }
+
+    private fun pendingMaps(key: String): List<Map<String, String>> {
+        val sp = getSharedPreferences("zy_pending", MODE_PRIVATE)
+        val arr = JSONArray(sp.getString(key, "[]"))
+        val out = ArrayList<Map<String, String>>()
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            out.add(mapOf(
+                "app" to o.optString("app"),
+                "title" to o.optString("title"),
+                "text" to o.optString("text"),
+            ))
+        }
+        return out
+    }
+}
