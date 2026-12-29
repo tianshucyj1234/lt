@@ -9,6 +9,7 @@ import '../../core/ai/ai_draft.dart';
 import '../../core/canvas/canvas_service.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/theme/zc.dart';
+import '../../core/ui/holo_panel.dart';
 import '../../core/ui/galaxy_background.dart';
 import '../../widgets/zc_widgets.dart';
 import '../canvas/canvas_page.dart';
