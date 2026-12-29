@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/provider/provider_service.dart';
 import '../../core/theme/zc.dart';
 import '../../widgets/zc_widgets.dart';
+import 'usage_page.dart';
 
 class ModelSettingsPage extends StatefulWidget {
   const ModelSettingsPage({super.key});
@@ -45,7 +46,9 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
     final base = TextEditingController(text: _presets['OpenAI']![0]);
     final model = TextEditingController(text: _presets['OpenAI']![1]);
     final key = TextEditingController();
+    final price = TextEditingController();
     String preset = 'OpenAI';
+    String adapter = 'openai';
 
     final ok = await showDialog<bool>(
       context: context,
@@ -65,12 +68,29 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
                     if (v == null) return;
                     setSheet(() {
                       preset = v;
+                      adapter = v == 'Anthropic'
+                          ? 'anthropic'
+                          : (v == 'Gemini' ? 'gemini' : 'openai');
                       base.text = _presets[v]![0];
                       model.text = _presets[v]![1];
                       if (name.text.isEmpty) name.text = v;
                     });
                   },
                   decoration: const InputDecoration(hintText: '预设'),
+                ),
+                const SizedBox(height: 10),
+                DropdownButtonFormField<String>(
+                  value: adapter,
+                  items: const ['openai', 'anthropic', 'gemini']
+                      .map((a) => DropdownMenuItem(
+                          value: a,
+                          child: Text(a,
+                              style: const TextStyle(fontSize: 13))))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setSheet(() => adapter = v);
+                  },
+                  decoration: const InputDecoration(hintText: '适配器'),
                 ),
                 const SizedBox(height: 10),
                 TextField(
@@ -91,6 +111,13 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
                     obscureText: true,
                     decoration:
                         const InputDecoration(hintText: 'API Key（仅存本机，不落库明文）')),
+                const SizedBox(height: 10),
+                TextField(
+                    controller: price,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
+                    decoration: const InputDecoration(
+                        hintText: '参考价：元 / 1k tokens（可留空用内置估算）')),
               ],
             ),
           ),
@@ -118,9 +145,8 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
         baseUrl: base.text.trim(),
         model: model.text.trim(),
         apiKey: key.text.trim(),
-        adapter: preset == 'Anthropic'
-            ? 'anthropic'
-            : (preset == 'Gemini' ? 'gemini' : 'openai'),
+        adapter: adapter,
+        pricePer1k: double.tryParse(price.text.trim()),
       );
       _load();
       if (!mounted) return;
@@ -171,6 +197,13 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
         title: const Text('模型配置（BYOK）'),
         actions: [
           IconButton(
+            tooltip: '费用与调用明细',
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => const UsagePage())),
+            icon: const Icon(Icons.receipt_long_outlined,
+                size: 20, color: Zc.text2),
+          ),
+          IconButton(
             tooltip: '添加模型',
             onPressed: _add,
             icon: const Icon(Icons.add, size: 22, color: Zc.text),
@@ -198,10 +231,20 @@ class _ModelSettingsPageState extends State<ModelSettingsPage> {
                             children: [
                               Row(children: [
                                 Expanded(
-                                  child: Text(p.name,
-                                      style: const TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w600)),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(p.name,
+                                          style: const TextStyle(
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w600)),
+                                      Text(p.adapter,
+                                          style: const TextStyle(
+                                              fontSize: 10,
+                                              color: Zc.text3)),
+                                    ],
+                                  ),
                                 ),
                                 IconButton(
                                   tooltip: '删除',
