@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'core/capture/clipboard_watcher.dart';
 import 'core/router/app_router.dart';
@@ -94,15 +95,28 @@ class _StartupError extends StatelessWidget {
               const Icon(Icons.shield_outlined,
                   size: 42, color: Zc.accent),
               const SizedBox(height: 16),
-              const Text('知忆',
-                  style: TextStyle(fontSize: 24,
+              Text(AppSettings.instance.homeName,
+                  style: const TextStyle(fontSize: 24,
                       fontWeight: FontWeight.w700,
                       color: Zc.text)),
               const SizedBox(height: 10),
               const Text('本地存储暂时打不开，请重试或检查存储权限',
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 13,
-                      color: Color(0xFF94A1C2))),
+                  style: TextStyle(fontSize: 13, color: Zc.text2)),
+              if (message.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(message,
+                    textAlign: TextAlign.center,
+                    maxLines: 4,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 10.5, color: Zc.text3)),
+              ],
+              const SizedBox(height: 18),
+              OutlinedButton.icon(
+                onPressed: () => SystemNavigator.pop(),
+                icon: const Icon(Icons.power_settings_new, size: 17),
+                label: const Text('退出应用'),
+              ),
             ],
           ),
         ),
