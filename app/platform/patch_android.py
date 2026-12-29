@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""在 flutter create 之后注入原生能力：
+- 权限：INTERNET / RECORD_AUDIO / POST_NOTIFICATIONS / SYSTEM_ALERT_WINDOW / FOREGROUND_SERVICE
+- 服务：通知监听、悬浮球
+- 分享接收：ACTION_SEND text/plain
+- 拷贝 Kotlin 源码（MainActivity / ZyNotificationListener / ZyFloatingService）
+- minSdk 23 / compileSdk 36
+"""
+import glob
+import os
+import re
+import shutil
+
+
+def patch_manifest():
+    path = 'android/app/src/main/AndroidManifest.xml'
+    s = open(path, encoding='utf-8').read()
+    for perm in ['INTERNET', 'RECORD_AUDIO', 'POST_NOTIFICATIONS',
+                 'SYSTEM_ALERT_WINDOW', 'FOREGROUND_SERVICE']:
+        if 'android.permission.' + perm not in s:
+            s = s.replace('<application',
+                          '<uses-permission android:name="android.permission.%s"/>\n    <application' % perm,
+                          1)
+    s = re.sub(r'android:label="[^"]*"', 'android:label="知忆"', s)
+
+    services = '''
+        <service android:name=".ZyNotificationListener"
+            android:label="知忆通知监听"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+        <service android:name=".ZyFloatingService" android:exported="false" />
+'''
+    if 'ZyNotificationListener' not in s:
+        s = s.replace('</application>', services + '    </application>', 1)
+
+    if 'android.intent.action.SEND' not in s:
+        s = re.sub(
+            r'(<activity[^>]*?android:name="\.MainActivity".*?</activity>)',
+            lambda m: m.group(1).replace(
+                '</activity>',
+                '''            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>'''),
+            s, count=1, flags=re.S)
+    open(path, 'w', encoding='utf-8').write(s)
+    print('manifest patched')
+
+
+def patch_gradle():
+    for f in glob.glob('android/app/build.gradle*'):
+        s = open(f, encoding='utf-8').read()
+        s = re.sub(r'minSdkVersion\s+\S+', 'minSdkVersion 23', s)
+        s = re.sub(r'minSdk\s*=\s*\S+', 'minSdk = 23', s)
+        s = re.sub(r'compileSdkVersion\s+\S+', 'compileSdkVersion 36', s)
+        s = re.sub(r'compileSdk\s*=\s*\S+', 'compileSdk = 36', s)
+        open(f, 'w', encoding='utf-8').write(s)
+        print('gradle patched', f)
+
+
+def copy_kotlin():
+    dest = os.path.join('android', 'app', 'src', 'main', 'kotlin',
+                        'top', 'zhiyicy', 'zhiyi')
+    os.makedirs(dest, exist_ok=True)
+    for f in glob.glob('platform/android/*.kt'):
+        shutil.copy(f, os.path.join(dest, os.path.basename(f)))
+        print('copied', os.path.basename(f))
+
+
+if __name__ == '__main__':
+    patch_manifest()
+    patch_gradle()
+    copy_kotlin()
+    print('android patch done')
